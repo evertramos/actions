@@ -1,0 +1,302 @@
+name: Application Security
+
+on:
+  workflow_call:
+    inputs:
+      working-directory:
+        required: false
+        type: string
+        default: '.'
+      file-patterns:
+        required: false
+        type: string
+        default: '**/*'
+        description: 'File patterns for scan (e.g.: **/*.py, **/*.js)'
+      semgrep-config:
+        required: false
+        type: string
+        default: 'p/ci'
+        description: 'Semgrep configuration (e.g.: p/python, p/javascript)'
+      
+jobs:
+  gitleaks:
+    name: '[Secrets] Gitleaks'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+  
+      - name: Download Gitleaks v8.28.0
+        run: |
+          EXPECTED_SHA256="a65b5253807a68ac0cafa4414031fd740aeb55f54fb7e55f386acb52e6a840eb"
+          curl -sSL -o gitleaks.tar.gz https://github.com/gitleaks/gitleaks/releases/download/v8.28.0/gitleaks_8.28.0_linux_x64.tar.gz
+          echo "$EXPECTED_SHA256  gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf gitleaks.tar.gz
+          chmod +x gitleaks
+  
+      - name: Run Gitleaks
+        run: |
+          ./gitleaks detect --source=${{ github.workspace }}/${{ inputs.working-directory }} --report-format=json --report-path=${{ github.workspace }}/gitleaks-report.json || true
+  
+      - name: Upload Gitleaks Report
+        uses: actions/upload-artifact@v4
+        with:
+          name: gitleaks-report-json
+          path: ${{ github.workspace }}/gitleaks-report.json
+
+  trivy-scan:
+    name: '[SAST] Trivy'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run Trivy
+        run: |
+          docker run --rm \
+            -v $(pwd):/project \
+            aquasec/trivy:latest fs --ignore-unfixed --scanners vuln \
+            --format json --output /project/trivy-fs-report.json /project
+
+      - name: Upload Trivy Report
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-fs-report-json
+          path: trivy-fs-report.json
+
+  semgrep:
+    name: '[SAST] Semgrep'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+  
+      - name: Install Semgrep
+        run: |
+          python3 -m pip install --upgrade pip
+          pip install --upgrade semgrep
+  
+      - name: Run Semgrep
+        run: |
+          semgrep --config=${{ inputs.semgrep-config }} --json --output=semgrep-report.json --include='${{ inputs.file-patterns }}' .
+  
+      - name: Upload Semgrep Report
+        uses: actions/upload-artifact@v4
+        with:
+          name: semgrep-report-json
+          path: semgrep-report.json
+
+  horusec_scan:
+    name: '[SAST] Horusec'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: true
+      
+      - name: Install Horusec
+        run: |
+          EXPECTED_SHA256="93c001a0b1efea27c74bfc3e9b57d4bc55ec2d7ffc9015674a19844d8677d9c8"
+          curl -sSL -o horusec https://github.com/ZupIT/horusec/releases/download/v2.8.0/horusec_linux_amd64
+          echo "$EXPECTED_SHA256  horusec" | sha256sum -c -
+          chmod +x horusec
+
+      - name: Run Horusec
+        run: |
+          ./horusec start -p ${{ github.workspace }}/${{ inputs.working-directory }} -o json -O horusec-report.json -D --information-severity=true \
+            --ignore="**/.mvn/**,**/target/**,**/node_modules/**,**/.gradle/**,**/build/**,**/vendor/**"
+
+      - name: Upload Horusec Report
+        uses: actions/upload-artifact@v4
+        with:
+          name: horusec-report-json
+          path: horusec-report.json
+
+  process-results:
+    name: 'Process Results'
+    runs-on: ubuntu-latest
+    needs: [gitleaks, trivy-scan, semgrep, horusec_scan]
+    if: always()
+    steps:
+      - name: Download Reports
+        uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+
+      - name: Process and Display Results
+        run: |
+          echo "# 🔒 Security Report" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          
+          CRITICAL_COUNT=0
+          HIGH_COUNT=0
+          MEDIUM_COUNT=0
+          LOW_COUNT=0
+          INFO_COUNT=0
+          
+          # Function to validate JSON
+          validate_json() {
+            local file="$1"
+            if [ -f "$file" ] && jq empty "$file" 2>/dev/null; then
+              return 0
+            else
+              return 1
+            fi
+          }
+          
+          # Process Gitleaks
+          if validate_json "gitleaks-report.json"; then
+            SECRETS=$(jq length gitleaks-report.json 2>/dev/null || echo "0")
+            if [ "$SECRETS" -gt 0 ]; then
+              echo "## 🔑 Secrets Detected: $SECRETS" >> $GITHUB_STEP_SUMMARY
+              CRITICAL_COUNT=$((CRITICAL_COUNT + SECRETS))
+            else
+              echo "## 🔑 Secrets: ✅ None detected" >> $GITHUB_STEP_SUMMARY
+            fi
+          elif [ -f "gitleaks-report.json" ]; then
+            echo "## 🔑 Secrets: ⚠️ Corrupted report" >> $GITHUB_STEP_SUMMARY
+          fi
+          
+          # Process Semgrep
+          if validate_json "semgrep-report.json"; then
+            SEMGREP_RESULTS=$(jq '.results | length' semgrep-report.json 2>/dev/null || echo "0")
+            if [ "$SEMGREP_RESULTS" -gt 0 ]; then
+              SEMGREP_HIGH=$(jq '[.results[] | select(.extra.severity == "ERROR")] | length' semgrep-report.json 2>/dev/null || echo "0")
+              SEMGREP_MEDIUM=$(jq '[.results[] | select(.extra.severity == "WARNING")] | length' semgrep-report.json 2>/dev/null || echo "0")
+              SEMGREP_LOW=$(jq '[.results[] | select(.extra.severity == "INFO")] | length' semgrep-report.json 2>/dev/null || echo "0")
+              
+              echo "## 🕵️ SAST - Semgrep: $SEMGREP_RESULTS issues" >> $GITHUB_STEP_SUMMARY
+              [ "$SEMGREP_HIGH" -gt 0 ] && echo "- 🔴 High: $SEMGREP_HIGH" >> $GITHUB_STEP_SUMMARY
+              [ "$SEMGREP_MEDIUM" -gt 0 ] && echo "- 🟡 Medium: $SEMGREP_MEDIUM" >> $GITHUB_STEP_SUMMARY
+              [ "$SEMGREP_LOW" -gt 0 ] && echo "- 🔵 Low: $SEMGREP_LOW" >> $GITHUB_STEP_SUMMARY
+              
+              HIGH_COUNT=$((HIGH_COUNT + SEMGREP_HIGH))
+              MEDIUM_COUNT=$((MEDIUM_COUNT + SEMGREP_MEDIUM))
+              LOW_COUNT=$((LOW_COUNT + SEMGREP_LOW))
+            else
+              echo "## 🕵️ SAST - Semgrep: ✅ No issues" >> $GITHUB_STEP_SUMMARY
+            fi
+          elif [ -f "semgrep-report.json" ]; then
+            echo "## 🕵️ SAST - Semgrep: ⚠️ Corrupted report" >> $GITHUB_STEP_SUMMARY
+          fi
+          
+          # Process Horusec
+          if validate_json "horusec-report.json"; then
+            HORUSEC_CRITICAL=$(jq '[.analysisVulnerabilities[]? | select(.vulnerabilities.severity == "CRITICAL")] | length' horusec-report.json 2>/dev/null || echo "0")
+            HORUSEC_HIGH=$(jq '[.analysisVulnerabilities[]? | select(.vulnerabilities.severity == "HIGH")] | length' horusec-report.json 2>/dev/null || echo "0")
+            HORUSEC_MEDIUM=$(jq '[.analysisVulnerabilities[]? | select(.vulnerabilities.severity == "MEDIUM")] | length' horusec-report.json 2>/dev/null || echo "0")
+            HORUSEC_LOW=$(jq '[.analysisVulnerabilities[]? | select(.vulnerabilities.severity == "LOW")] | length' horusec-report.json 2>/dev/null || echo "0")
+            HORUSEC_INFO=$(jq '[.analysisVulnerabilities[]? | select(.vulnerabilities.severity == "INFO")] | length' horusec-report.json 2>/dev/null || echo "0")
+            
+            HORUSEC_TOTAL=$((HORUSEC_CRITICAL + HORUSEC_HIGH + HORUSEC_MEDIUM + HORUSEC_LOW + HORUSEC_INFO))
+            
+            if [ "$HORUSEC_TOTAL" -gt 0 ]; then
+              echo "## 🦅 SAST - Horusec: $HORUSEC_TOTAL vulnerabilities" >> $GITHUB_STEP_SUMMARY
+              [ "$HORUSEC_CRITICAL" -gt 0 ] && echo "- 🚨 Critical: $HORUSEC_CRITICAL" >> $GITHUB_STEP_SUMMARY
+              [ "$HORUSEC_HIGH" -gt 0 ] && echo "- 🔴 High: $HORUSEC_HIGH" >> $GITHUB_STEP_SUMMARY
+              [ "$HORUSEC_MEDIUM" -gt 0 ] && echo "- 🟡 Medium: $HORUSEC_MEDIUM" >> $GITHUB_STEP_SUMMARY
+              [ "$HORUSEC_LOW" -gt 0 ] && echo "- 🔵 Low: $HORUSEC_LOW" >> $GITHUB_STEP_SUMMARY
+              [ "$HORUSEC_INFO" -gt 0 ] && echo "- ℹ️ Info: $HORUSEC_INFO" >> $GITHUB_STEP_SUMMARY
+              
+              CRITICAL_COUNT=$((CRITICAL_COUNT + HORUSEC_CRITICAL))
+              HIGH_COUNT=$((HIGH_COUNT + HORUSEC_HIGH))
+              MEDIUM_COUNT=$((MEDIUM_COUNT + HORUSEC_MEDIUM))
+              LOW_COUNT=$((LOW_COUNT + HORUSEC_LOW))
+              INFO_COUNT=$((INFO_COUNT + HORUSEC_INFO))
+            else
+              echo "## 🦅 SAST - Horusec: ✅ No vulnerabilities" >> $GITHUB_STEP_SUMMARY
+            fi
+          elif [ -f "horusec-report.json" ]; then
+            echo "## 🦅 SAST - Horusec: ⚠️ Corrupted report" >> $GITHUB_STEP_SUMMARY
+          fi
+          
+          # Process Trivy
+          if validate_json "trivy-fs-report.json"; then
+            TRIVY_CRITICAL=$(jq '[.Results[]?.Vulnerabilities[]? | select(.Severity == "CRITICAL")] | length' trivy-fs-report.json 2>/dev/null || echo "0")
+            TRIVY_HIGH=$(jq '[.Results[]?.Vulnerabilities[]? | select(.Severity == "HIGH")] | length' trivy-fs-report.json 2>/dev/null || echo "0")
+            TRIVY_MEDIUM=$(jq '[.Results[]?.Vulnerabilities[]? | select(.Severity == "MEDIUM")] | length' trivy-fs-report.json 2>/dev/null || echo "0")
+            TRIVY_LOW=$(jq '[.Results[]?.Vulnerabilities[]? | select(.Severity == "LOW")] | length' trivy-fs-report.json 2>/dev/null || echo "0")
+            
+            TRIVY_TOTAL=$((TRIVY_CRITICAL + TRIVY_HIGH + TRIVY_MEDIUM + TRIVY_LOW))
+            
+            if [ "$TRIVY_TOTAL" -gt 0 ]; then
+              echo "## 🐙 Vulnerabilities - Trivy: $TRIVY_TOTAL" >> $GITHUB_STEP_SUMMARY
+              [ "$TRIVY_CRITICAL" -gt 0 ] && echo "- 🚨 Critical: $TRIVY_CRITICAL" >> $GITHUB_STEP_SUMMARY
+              [ "$TRIVY_HIGH" -gt 0 ] && echo "- 🔴 High: $TRIVY_HIGH" >> $GITHUB_STEP_SUMMARY
+              [ "$TRIVY_MEDIUM" -gt 0 ] && echo "- 🟡 Medium: $TRIVY_MEDIUM" >> $GITHUB_STEP_SUMMARY
+              [ "$TRIVY_LOW" -gt 0 ] && echo "- 🔵 Low: $TRIVY_LOW" >> $GITHUB_STEP_SUMMARY
+              
+              CRITICAL_COUNT=$((CRITICAL_COUNT + TRIVY_CRITICAL))
+              HIGH_COUNT=$((HIGH_COUNT + TRIVY_HIGH))
+              MEDIUM_COUNT=$((MEDIUM_COUNT + TRIVY_MEDIUM))
+              LOW_COUNT=$((LOW_COUNT + TRIVY_LOW))
+            else
+              echo "## 🐙 Vulnerabilities - Trivy: ✅ None detected" >> $GITHUB_STEP_SUMMARY
+            fi
+          elif [ -f "trivy-fs-report.json" ]; then
+            echo "## 🐙 Vulnerabilities - Trivy: ⚠️ Corrupted report" >> $GITHUB_STEP_SUMMARY
+          fi
+          
+          # Final summary
+          TOTAL_ISSUES=$((CRITICAL_COUNT + HIGH_COUNT + MEDIUM_COUNT + LOW_COUNT + INFO_COUNT))
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "---" >> $GITHUB_STEP_SUMMARY
+          echo "## 📊 Total Summary: $TOTAL_ISSUES issues" >> $GITHUB_STEP_SUMMARY
+          
+          if [ "$TOTAL_ISSUES" -eq 0 ]; then
+            echo "### ✅ No vulnerabilities found!" >> $GITHUB_STEP_SUMMARY
+          else
+            [ "$CRITICAL_COUNT" -gt 0 ] && echo "- 🚨 **Critical: $CRITICAL_COUNT**" >> $GITHUB_STEP_SUMMARY
+            [ "$HIGH_COUNT" -gt 0 ] && echo "- 🔴 **High: $HIGH_COUNT**" >> $GITHUB_STEP_SUMMARY
+            [ "$MEDIUM_COUNT" -gt 0 ] && echo "- 🟡 Medium: $MEDIUM_COUNT" >> $GITHUB_STEP_SUMMARY
+            [ "$LOW_COUNT" -gt 0 ] && echo "- 🔵 Low: $LOW_COUNT" >> $GITHUB_STEP_SUMMARY
+            [ "$INFO_COUNT" -gt 0 ] && echo "- ℹ️ Info: $INFO_COUNT" >> $GITHUB_STEP_SUMMARY
+          fi
+          
+          # Vulnerability details
+          if [ "$TOTAL_ISSUES" -gt 0 ]; then
+            echo "" >> $GITHUB_STEP_SUMMARY
+            echo "---" >> $GITHUB_STEP_SUMMARY
+            echo "# 🔧 Vulnerability Details" >> $GITHUB_STEP_SUMMARY
+            echo "" >> $GITHUB_STEP_SUMMARY
+            
+            # Gitleaks secrets
+            if validate_json "gitleaks-report.json" && [ "$(jq length gitleaks-report.json 2>/dev/null || echo 0)" -gt 0 ]; then
+              echo "## 🔑 Secrets Found" >> $GITHUB_STEP_SUMMARY
+              jq -r '.[] | "### 📁 \(.File):\(.StartLine)\n**Type:** \(.RuleID)\n**Description:** \(.Description)\n**Match:** \(.Match)\n"' gitleaks-report.json 2>/dev/null >> $GITHUB_STEP_SUMMARY || echo "Error processing Gitleaks details" >> $GITHUB_STEP_SUMMARY
+            fi
+            
+            # Semgrep issues
+            if validate_json "semgrep-report.json" && [ "$(jq '.results | length' semgrep-report.json 2>/dev/null || echo 0)" -gt 0 ]; then
+              echo "## 🕵️ SAST Issues - Semgrep" >> $GITHUB_STEP_SUMMARY
+              jq -r '.results[] | "### 📁 \(.path):\(.start.line)\n**Severity:** \(.extra.severity) | **Rule:** \(.check_id)\n**Message:** \(.extra.message)\n"' semgrep-report.json 2>/dev/null >> $GITHUB_STEP_SUMMARY || echo "Error processing Semgrep details" >> $GITHUB_STEP_SUMMARY
+            fi
+            
+            # Horusec vulnerabilities
+            if validate_json "horusec-report.json" && [ "$(jq '[.analysisVulnerabilities[]?] | length' horusec-report.json 2>/dev/null || echo 0)" -gt 0 ]; then
+              echo "## 🦅 SAST Vulnerabilities - Horusec" >> $GITHUB_STEP_SUMMARY
+              jq -r '.analysisVulnerabilities[]? | "### 📁 \(.vulnerabilities.file):\(.vulnerabilities.line)\n**Severity:** \(.vulnerabilities.severity) | **Type:** \(.vulnerabilities.securityTool)\n**Description:** \(.vulnerabilities.details)\n"' horusec-report.json 2>/dev/null >> $GITHUB_STEP_SUMMARY || echo "Error processing Horusec details" >> $GITHUB_STEP_SUMMARY
+            fi
+            
+            # Trivy vulnerabilities
+            if validate_json "trivy-fs-report.json" && [ "$(jq '[.Results[]?.Vulnerabilities[]?] | length' trivy-fs-report.json 2>/dev/null || echo 0)" -gt 0 ]; then
+              echo "## 🐙 Vulnerabilities - Trivy" >> $GITHUB_STEP_SUMMARY
+              
+              # Process each Trivy vulnerability
+              jq -r '.Results[]? | select(.Vulnerabilities) | .Target as $target | .Vulnerabilities[] | 
+                "### 📦 " + $target + 
+                "\n**Severity:** " + .Severity + " | **CVE:** " + .VulnerabilityID + 
+                "\n**Package:** " + .PkgName + " " + .InstalledVersion + 
+                "\n**Title:** " + .Title + 
+                (if .FixedVersion and .FixedVersion != "" then 
+                  "\n**✅ Fixed version:** " + .FixedVersion + "\n" 
+                else 
+                  "\n**⚠️ Fix:** Update to latest version\n" 
+                end)' trivy-fs-report.json 2>/dev/null >> $GITHUB_STEP_SUMMARY || echo "Error processing Trivy details" >> $GITHUB_STEP_SUMMARY
+            fi
+          fi
+          
+          # Break pipeline if there are Critical or High vulnerabilities
+          if [ "$CRITICAL_COUNT" -gt 0 ] || [ "$HIGH_COUNT" -gt 0 ]; then
+            echo "" >> $GITHUB_STEP_SUMMARY
+            echo "### ❌ Pipeline failed due to critical or high vulnerabilities!" >> $GITHUB_STEP_SUMMARY
+            echo "::error::Found $CRITICAL_COUNT critical vulnerabilities and $HIGH_COUNT high"
+            exit 1
+          fi
