@@ -59,7 +59,7 @@ on:
 
 jobs:
   security-scan:
-    uses: engagementlabs/actions/.github/workflows/seguranca-aplicacoes.yml@main
+    uses: engagementlabs/actions/.github/workflows/appsec.yml@main
     with:
       working-directory: "src"
 ```
