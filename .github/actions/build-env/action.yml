@@ -72,11 +72,17 @@ runs:
         # Read .env-secrets and create .env file
         VAR_COUNT=0
         NOT_FOUND_COUNT=0
+        MISSING_VARS=""
 
-        if [ -f "${{ inputs.env-secrets-file }}" ]; then
-          # Create empty .env in secure temp directory
-          : > "$TEMP_ENV_FILE"
-          chmod 600 "$TEMP_ENV_FILE"
+        if [ ! -f "${{ inputs.env-secrets-file }}" ]; then
+          echo "::error file=${{ inputs.env-secrets-file }}::File ${{ inputs.env-secrets-file }} not found! Create this file with the list of environment variable names."
+          echo "❌ File ${{ inputs.env-secrets-file }} not found!"
+          exit 1
+        fi
+
+        # Create empty .env in secure temp directory
+        : > "$TEMP_ENV_FILE"
+        chmod 600 "$TEMP_ENV_FILE"
 
           while IFS= read -r line || [ -n "$line" ]; do
             # Remove whitespace
@@ -99,8 +105,10 @@ runs:
 
             # Log (without exposing values)
             if [ "$value" = "SECRET_OR_VARIABLE_NOT_FOUND_IN_GITHUB" ]; then
+              echo "::warning::Variable '$var_name' not found in GitHub Secrets or Variables"
               echo "  ⚠️  $var_name - NOT FOUND IN GITHUB"
               NOT_FOUND_COUNT=$((NOT_FOUND_COUNT + 1))
+              MISSING_VARS="${MISSING_VARS}${var_name}, "
             else
               echo "  ✅ $var_name"
             fi
@@ -113,13 +121,22 @@ runs:
           echo "✅ .env file created with $VAR_COUNT variables"
 
           if [ $NOT_FOUND_COUNT -gt 0 ]; then
-            echo "⚠️  $NOT_FOUND_COUNT variable(s) not found"
+            # Remove trailing comma and space
+            MISSING_VARS=${MISSING_VARS%, }
+            
+            echo "::error::$NOT_FOUND_COUNT variable(s) not found: $MISSING_VARS"
+            echo "⚠️  $NOT_FOUND_COUNT variable(s) not found: $MISSING_VARS"
+            
             if [ "${{ inputs.continue-on-missing }}" != "true" ]; then
+              echo "::notice::Add these variables to your repository Settings → Secrets and variables → Actions"
               echo "❌ Failing due to missing variables/secrets."
               exit 1
             else
+              echo "::warning::Continuing despite missing variables/secrets as per input setting."
               echo "Continuing despite missing variables/secrets as per input setting."
             fi
+          else
+            echo "::notice::All $VAR_COUNT variables successfully resolved from GitHub Secrets/Variables"
           fi
 
           # Move .env atomically from secure temp dir to current directory
@@ -130,7 +147,3 @@ runs:
 
           # Output
           echo "env-file=$ENV_FILE" >> $GITHUB_OUTPUT
-        else
-          echo "❌ File ${{ inputs.env-secrets-file }} not found!"
-          exit 1
-        fi
