@@ -7,6 +7,11 @@ Executes automated security analysis using multiple SAST tools and secret detect
 
 🔗 **[View complete documentation](./docs/appsec.md)**
 
+## 2. Build Environment File 📋
+Builds a `.env` file from a list of environment variable names and GitHub Secrets/Variables.
+
+🔗 **[View complete documentation](./docs/build-env.md)**
+
 ---
 
 ## Development Standards 📋

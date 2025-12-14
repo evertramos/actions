@@ -1,0 +1,127 @@
+name: 'Build Environment File'
+description: 'Reads .env-secrets and builds .env file with values from GitHub Secrets/Variables'
+inputs:
+  secrets-json:
+    description: 'JSON with all secrets (use toJSON(secrets))'
+    required: true
+  vars-json:
+    description: 'JSON with all variables (use toJSON(vars))'
+    required: true
+  env-secrets-file:
+    description: 'Path to .env-secrets file'
+    required: false
+    default: '.env-secrets'
+outputs:
+  env-file:
+    description: 'Path to generated .env file'
+    value: ${{ steps.build-env.outputs.env-file }}
+runs:
+  using: 'composite'
+  steps:
+    - name: Build .env file
+      id: build-env
+      shell: bash
+      run: |
+        # Disable command echoing to prevent secrets exposure
+        set +x
+
+        echo "📋 Building .env file from ${{ inputs.env-secrets-file }}..."
+
+        # Create secure temporary directory with restricted permissions
+        # mktemp -d always creates a NEW unique directory, no collision risk
+        TEMP_DIR=$(mktemp -d)
+        chmod 700 "$TEMP_DIR"
+
+        # Use trap to ensure cleanup even on errors
+        trap "rm -rf '$TEMP_DIR'" EXIT
+
+        # Save JSONs to secure temporary files
+        SECRETS_FILE="$TEMP_DIR/secrets.json"
+        VARS_FILE="$TEMP_DIR/vars.json"
+        TEMP_ENV_FILE="$TEMP_DIR/.env"
+
+        echo '${{ inputs.secrets-json }}' > "$SECRETS_FILE"
+        echo '${{ inputs.vars-json }}' > "$VARS_FILE"
+        chmod 600 "$SECRETS_FILE" "$VARS_FILE"
+
+        # Function to get value from secret or variable
+        get_value() {
+          local var_name=$1
+          local value
+
+          # Try to get from secrets first (suppress jq errors)
+          value=$(jq -r --arg key "$var_name" '.[$key] // empty' "$SECRETS_FILE" 2>/dev/null)
+
+          # If not found, get from variables
+          if [ -z "$value" ] || [ "$value" = "null" ]; then
+            value=$(jq -r --arg key "$var_name" '.[$key] // empty' "$VARS_FILE" 2>/dev/null)
+          fi
+
+          # If still not found, return error message
+          if [ -z "$value" ] || [ "$value" = "null" ]; then
+            echo "SECRET_OR_VARIABLE_NOT_FOUND_IN_GITHUB"
+          else
+            echo "$value"
+          fi
+        }
+
+        # Read .env-secrets and create .env file
+        VAR_COUNT=0
+        NOT_FOUND_COUNT=0
+
+        if [ -f "${{ inputs.env-secrets-file }}" ]; then
+          # Create empty .env in secure temp directory
+          : > "$TEMP_ENV_FILE"
+          chmod 600 "$TEMP_ENV_FILE"
+
+          while IFS= read -r line || [ -n "$line" ]; do
+            # Remove whitespace
+            line=$(echo "$line" | xargs)
+
+            # Ignore empty lines and comments
+            if [ -z "$line" ] || [[ "$line" =~ ^# ]]; then
+              continue
+            fi
+
+            # Remove the = sign if it exists
+            var_name=$(echo "$line" | sed 's/=$//')
+
+            # Get the corresponding variable value
+            value=$(get_value "$var_name")
+
+            # Add to .env file directly (avoid storing all secrets in memory)
+            echo "${var_name}=${value}" >> "$TEMP_ENV_FILE"
+            VAR_COUNT=$((VAR_COUNT + 1))
+
+            # Log (without exposing values)
+            if [ "$value" = "SECRET_OR_VARIABLE_NOT_FOUND_IN_GITHUB" ]; then
+              echo "  ⚠️  $var_name - NOT FOUND"
+              NOT_FOUND_COUNT=$((NOT_FOUND_COUNT + 1))
+            else
+              echo "  ✅ $var_name"
+            fi
+
+            # Clear value from memory
+            unset value
+          done < "${{ inputs.env-secrets-file }}"
+
+          echo ""
+          echo "✅ .env file created with $VAR_COUNT variables"
+
+          if [ $NOT_FOUND_COUNT -gt 0 ]; then
+            echo "⚠️  $NOT_FOUND_COUNT variable(s) not found"
+            exit 1
+          fi
+
+          # Move .env atomically from secure temp dir to current directory
+          # This prevents race conditions and partial writes
+          ENV_FILE=".env"
+          mv "$TEMP_ENV_FILE" "$ENV_FILE"
+          chmod 600 "$ENV_FILE"
+
+          # Output
+          echo "env-file=$ENV_FILE" >> $GITHUB_OUTPUT
+        else
+          echo "❌ File ${{ inputs.env-secrets-file }} not found!"
+          exit 1
+        fi
