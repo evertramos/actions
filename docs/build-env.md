@@ -25,13 +25,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      
+
       - name: Build .env file
         uses: engagementlabs/actions/.github/actions/build-env@main
         with:
           secrets-json: ${{ toJSON(secrets) }}
           vars-json: ${{ toJSON(vars) }}
-      
+
       - name: Deploy application
         run: |
           # Your .env file is now available
