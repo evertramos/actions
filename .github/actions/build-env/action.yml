@@ -11,6 +11,10 @@ inputs:
     description: 'Path to .env-secrets file'
     required: false
     default: '.env-secrets'
+  continue-on-missing:
+    description: 'Continue even if some secrets/variables are missing'
+    required: false
+    default: 'false'
 outputs:
   env-file:
     description: 'Path to generated .env file'
@@ -95,7 +99,7 @@ runs:
 
             # Log (without exposing values)
             if [ "$value" = "SECRET_OR_VARIABLE_NOT_FOUND_IN_GITHUB" ]; then
-              echo "  ⚠️  $var_name - NOT FOUND"
+              echo "  ⚠️  $var_name - NOT FOUND IN GITHUB"
               NOT_FOUND_COUNT=$((NOT_FOUND_COUNT + 1))
             else
               echo "  ✅ $var_name"
@@ -110,7 +114,12 @@ runs:
 
           if [ $NOT_FOUND_COUNT -gt 0 ]; then
             echo "⚠️  $NOT_FOUND_COUNT variable(s) not found"
-            exit 1
+            if [ "${{ inputs.continue-on-missing }}" != "true" ]; then
+              echo "❌ Failing due to missing variables/secrets."
+              exit 1
+            else
+              echo "Continuing despite missing variables/secrets as per input setting."
+            fi
           fi
 
           # Move .env atomically from secure temp dir to current directory
