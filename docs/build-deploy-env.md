@@ -1,4 +1,4 @@
-# Deploy Environment 🚀
+# Deploy .env file 🔑
 
 Set of actions to build `.env` files, configure SSH keys and publish environments to remote servers securely and automatically.
 
