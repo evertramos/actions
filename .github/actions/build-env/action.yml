@@ -123,10 +123,10 @@ runs:
           if [ $NOT_FOUND_COUNT -gt 0 ]; then
             # Remove trailing comma and space
             MISSING_VARS=${MISSING_VARS%, }
-            
+
             echo "::error::$NOT_FOUND_COUNT variable(s) not found: $MISSING_VARS"
             echo "⚠️  $NOT_FOUND_COUNT variable(s) not found: $MISSING_VARS"
-            
+
             if [ "${{ inputs.continue-on-missing }}" != "true" ]; then
               echo "::notice::Add these variables to your repository Settings → Secrets and variables → Actions"
               echo "❌ Failing due to missing variables/secrets."

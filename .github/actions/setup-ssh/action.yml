@@ -1,0 +1,47 @@
+name: Setup SSH
+description: Configures SSH key and validates against expected public key (optional)
+
+inputs:
+  ssh-private-key:
+    description: SSH private key for authentication
+    required: true
+  ssh-public-key:
+    description: Expected SSH public key for validation (optional, skips if empty)
+    required: false
+    default: ''
+  ssh-host:
+    description: SSH hostname or IP to add to known_hosts
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Setup SSH key
+      shell: bash
+      run: |
+        mkdir -p ~/.ssh
+        echo "${{ inputs.ssh-private-key }}" > ~/.ssh/id_rsa
+        chmod 600 ~/.ssh/id_rsa
+        ssh-keyscan -H ${{ inputs.ssh-host }} >> ~/.ssh/known_hosts
+
+    - name: Validate SSH key (optional)
+      shell: bash
+      run: |
+        expected_pub="${{ inputs.ssh-public-key }}"
+        if [ -z "$expected_pub" ]; then
+          echo "::warning::ssh-public-key is empty; skipping key validation."
+          exit 0
+        fi
+
+        actual_pub=$(ssh-keygen -y -f ~/.ssh/id_rsa 2>/dev/null || true)
+        if [ -z "$actual_pub" ]; then
+          echo "::warning::Failed to read private key; check format and line breaks. Continuing without validation."
+          exit 0
+        fi
+
+        if [ "$actual_pub" != "$expected_pub" ]; then
+          echo "::warning::Private key does not match expected public key. Continuing anyway."
+          exit 0
+        fi
+
+        echo "✅ Private key matches expected public key"
