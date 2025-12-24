@@ -25,12 +25,13 @@ print_warning() {
 
 # Function to display usage
 usage() {
-    echo "Usage: $0 -s SOURCE_ENV -t TARGET_ENV [-r REPO_OWNER/REPO_NAME]"
+    echo "Usage: $0 -s SOURCE_ENV -t TARGET_ENV [-r REPO_OWNER/REPO_NAME] [--replace]"
     echo ""
     echo "Options:"
     echo "  -s SOURCE_ENV              Source environment name (e.g., production)"
     echo "  -t TARGET_ENV              Target environment name (e.g., development)"
     echo "  -r REPO_OWNER/REPO_NAME    Repository (optional, uses current repo if not specified)"
+    echo "  --replace                  Overwrite existing secrets/variables in target environment"
     echo "  -h                         Display this help message"
     echo ""
     echo "Example:"
@@ -42,6 +43,28 @@ usage() {
 SOURCE_ENV=""
 TARGET_ENV=""
 REPO=""
+REPLACE=false
+
+# Parse long flag --replace before short options
+args=()
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --replace)
+            REPLACE=true
+            shift
+            ;;
+        --)
+            shift
+            while [[ $# -gt 0 ]]; do args+=("$1"); shift; done
+            break
+            ;;
+        *)
+            args+=("$1")
+            shift
+            ;;
+    esac
+done
+set -- "${args[@]}"
 
 while getopts "s:t:r:h" opt; do
     case $opt in
@@ -118,6 +141,17 @@ print_info "Cloning secrets from $SOURCE_ENV to $TARGET_ENV..."
 print_warning "Note: Secret VALUES cannot be read via CLI for security reasons"
 print_info "Creating secret placeholders (you must fill values manually)..."
 
+# Cache existing secrets in target to avoid overwriting unless --replace
+mapfile -t TARGET_SECRETS < <("${GH_CMD[@]}" secret list --env "$TARGET_ENV" --json name -q '.[].name' 2>/dev/null)
+
+secret_exists() {
+    local name="$1"
+    for s in "${TARGET_SECRETS[@]}"; do
+        [[ "$s" == "$name" ]] && return 0
+    done
+    return 1
+}
+
 mapfile -t SECRETS_ARRAY < <("${GH_CMD[@]}" secret list --env "$SOURCE_ENV" --json name -q '.[].name' 2>&1)
 
 if [ ${#SECRETS_ARRAY[@]} -eq 0 ]; then
@@ -125,11 +159,20 @@ if [ ${#SECRETS_ARRAY[@]} -eq 0 ]; then
 else
     for secret in "${SECRETS_ARRAY[@]}"; do
         if [ -n "$secret" ]; then
+            if ! $REPLACE && secret_exists "$secret"; then
+                print_warning "Skipped secret '$secret' (already exists in target; use --replace to overwrite)"
+                continue
+            fi
+
             # Create secret with placeholder value (user must fill in the actual value)
             "${GH_CMD[@]}" secret set "$secret" --env "$TARGET_ENV" --body "PLACEHOLDER_CHANGE_ME" > /dev/null 2>&1
 
             if [ $? -eq 0 ]; then
-                print_info "✓ Secret placeholder created: $secret (update value manually)"
+                if $REPLACE; then
+                    print_info "✓ Secret placeholder overwritten: $secret (update value manually)"
+                else
+                    print_info "✓ Secret placeholder created: $secret (update value manually)"
+                fi
                 ((SECRETS_COUNT++))
             else
                 print_error "Failed to create secret '$secret'"
@@ -150,11 +193,26 @@ print_info "Cloning variables from $SOURCE_ENV to $TARGET_ENV..."
 
 mapfile -t VARIABLES_ARRAY < <("${GH_CMD[@]}" variable list --env "$SOURCE_ENV" --json name -q '.[].name' 2>&1)
 
+# Cache existing variables in target to avoid overwriting unless --replace
+mapfile -t TARGET_VARIABLES < <("${GH_CMD[@]}" variable list --env "$TARGET_ENV" --json name -q '.[].name' 2>/dev/null)
+
+variable_exists() {
+    local name="$1"
+    for v in "${TARGET_VARIABLES[@]}"; do
+        [[ "$v" == "$name" ]] && return 0
+    done
+    return 1
+}
+
 if [ ${#VARIABLES_ARRAY[@]} -eq 0 ]; then
     print_warning "No variables found in $SOURCE_ENV environment"
 else
     for variable in "${VARIABLES_ARRAY[@]}"; do
         if [ -n "$variable" ]; then
+            if ! $REPLACE && variable_exists "$variable"; then
+                print_warning "Skipped variable '$variable' (already exists in target; use --replace to overwrite)"
+                continue
+            fi
             var_value=$("${GH_CMD[@]}" variable get "$variable" --env "$SOURCE_ENV" 2>&1)
 
             if [ $? -ne 0 ]; then
