@@ -116,7 +116,7 @@ else
     status=1
 fi
 
-echo "" 
+echo ""
 echo "Summary:"
 echo "  From file (.env-secrets): ${#DESIRED[@]} entries"
 echo "  In target (secrets+variables): $(( ${#EXISTING_SECRETS[@]} + ${#EXISTING_VARS[@]} )) entries"
