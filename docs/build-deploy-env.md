@@ -1,6 +1,6 @@
 # Deploy .env file 🔑
 
-Set of actions to build `.env` files, configure SSH keys and publish environments to remote servers securely and automatically.
+Set of actions to build `.env` files, configure SSH keys and publish .env file to remote servers securely and automatically.
 
 ## Objective 🎯
 
@@ -14,11 +14,9 @@ Automate environment variable deployment:
 
 ### 1. Copy `.env-secrets` file to your repository
 
-Copy the example file to your repository root:
+Copy the example file to your repository root. Here is a link to the example file:
 
-```bash
-cp docs/examples/.env-secrets .env-secrets
-```
+[.env-secrets](https://github.com/engagementlabs/actions/blob/main/docs/examples/.env-secrets)
 
 Your `.env-secrets` defines WHICH variables will be read from GitHub. Example:
 
@@ -42,160 +40,126 @@ REDIS_PORT
 REDIS_PASSWORD
 ```
 
+> **[IMPORTANT]** Make sure to:
+> - Add only the variable NAME, **without value**
+> - One variable per line
+> - Lines starting with >re comments and will be ignored
+> - Empty lines are ignored
+> - Do not use equal sign ('=') at the end
+
 ### 2. Add Secrets/Variables using GitHub Environments
 
-This repository uses **GitHub Environments** to manage secrets and variables per deployment environment (development, staging, production, etc).
+In GitHub there is secrets and variables for the organization, for the repository and for each environment
+in your repo. You may choose which one use it.
 
-**For each environment, add your Secrets/Variables:**
+We suggest always using environment once you may want to have a DB info for production, another for
+development, staging and so on.
 
-1. Go to **Settings** → **Environments**
+
+#### Creating each environment and add Secrets/Variables:
+
+1. In your repo, go to **Settings** > **Environments**
 2. Click on the environment (or create a new one)
 3. Under **Environment secrets**, add each secret listed in `.env-secrets`
-4. Under **Environment variables**, add public variables
+4. Under **Environment variables**, add public variables listed in `.env-secrets`
 
-**Example environments:**
-- `development` - for dev deployments
-- `staging` - for staging deployments
-- `production` - for production deployments
-
-**Example of Secrets per environment:**
-- `DATABASE_URL`: `postgresql://user:pass@dev-host:5432/db` (development)
-- `DATABASE_URL`: `postgresql://user:pass@prod-host:5432/db` (production)
-- `API_KEY`: `sk_test_xxxxxxxxxxxx` (development)
-- `API_KEY`: `sk_live_xxxxxxxxxxxx` (production)
-
-**Example of Variables per environment:**
-- `ENVIRONMENT`: `development`
-- `ENVIRONMENT`: `production`
+> **[IMPORTANT]** Make sure to add as variables only the content that can be read by anyone who access
+> the repo, and use secrets to sensitive information such as password, tokens, private url etc.
 
 ### 3. Configure SSH on GitHub Environments
 
-Add SSH keys for each environment:
+In order to access a server we use SSH protocol. You must pass your host, user, private key,
+and optinally, your public key that will be used to validate your private key.
+
+#### Add these values to:
 
 1. Go to **Settings** → **Environments** → Select environment
-2. Add `SSH_PRIVATE_KEY` secret with your private key:
+2. Add `SSH_PRIVATE_KEY` to **secrets** with your private key:
    ```bash
    cat ~/.ssh/deploy_key
    ```
-3. Add `SSH_PUBLIC_KEY` secret (optional, for validation):
+3. Add `SSH_USER` to **secrets** with your host username:
+   ```bash
+   username
+   ```
+   > Never use 'root' user in your servers
+4. Add `SSH_HOST` to **variables** with your host name or ip address:
+   ```bash
+   yourhost.com
+   ```
+5. Add `SSH_PUBLIC_KEY` to **varisbles** (optional, for validation):
    ```bash
    cat ~/.ssh/deploy_key.pub
    ```
 
 ## How to Use 🎯
 
-### Action 1: Build Environment 📄
-
-Reads `.env-secrets` and builds `.env` with values from GitHub.
+### Complete example
 
 ```yaml
-- name: Build .env file
-  id: build-env
-  uses: engagementlabs/actions/.github/actions/build-env@main
-  with:
-    secrets-json: ${{ toJSON(secrets) }}
-    vars-json: ${{ toJSON(vars) }}
-    env-secrets-file: '.env-secrets'
-    continue-on-missing: false
+name: Deploy app to server xyz
 
-- name: Verify .env was created
-  run: ls -la .env
-```
-
-**Inputs:**
-
-| Input | Required | Default | Description |
-|-------|:--------:|:-------:|-------------|
-| `secrets-json` | ✅ | - | Use `${{ toJSON(secrets) }}` |
-| `vars-json` | ✅ | - | Use `${{ toJSON(vars) }}` |
-| `env-secrets-file` | ❌ | `.env-secrets` | Path to file with variable names |
-| `continue-on-missing` | ❌ | `false` | Continue if variables are missing |
-
-**Outputs:**
-- `env-file` - Path to generated `.env` file
-
-### Action 2: Setup SSH 🔑
-
-Configures SSH key on runner to access server.
-
-```yaml
-- name: Setup SSH
-  uses: engagementlabs/actions/.github/actions/setup-ssh@main
-  with:
-    ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
-    ssh-host: deploy.example.com
-    ssh-public-key: ${{ secrets.SSH_PUBLIC_KEY }}
-```
-
-**Inputs:**
-
-| Input | Required | Description |
-|-------|:--------:|-------------|
-| `ssh-private-key` | ✅ | Private key (GitHub Secret) |
-| `ssh-host` | ✅ | Server host (ex: `example.com`) |
-| `ssh-public-key` | ❌ | Public key for validation |
-
-### Action 3: Deploy Environment 🌐
-
-Backs up previous `.env` and publishes new one.
-
-```yaml
-- name: Deploy .env to server
-  uses: engagementlabs/actions/.github/actions/deploy-env@main
-  with:
-    ssh-user: ubuntu
-    ssh-host: deploy.example.com
-    env-file: .env
-    remote-path: /app/.env
-```
-
-**Inputs:**
-
-| Input | Required | Default | Description |
-|-------|:--------:|:-------:|-------------|
-| `ssh-user` | ✅ | - | SSH user (ex: `ubuntu`) |
-| `ssh-host` | ✅ | - | Server host |
-| `env-file` | ❌ | `.env` | Local file to send |
-| `remote-path` | ✅ | - | Path on server (ex: `/app/.env`) |
-
-## Complete Example 🎬
-
-Workflow that builds, configures SSH and deploys:
-
-```yaml
-name: Deploy to Production
+# 📖 How to add variables:
+# 1. Add the variable NAME to the .env-secrets file at the project root
+# 2. Configure the value in GitHub Secrets (sensitive data) or Variables (settings)
+# 3. The deploy will automatically fetch and create the .env on the server
+#
+# 🚀 100% Dynamic - no need to modify this workflow!
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
+  push:
+    branches:
+      - main
+      - dev
 
 jobs:
   deploy:
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
+    # This line below will get production environment if branch is 'main'
+    environment: ${{ github.ref_name == 'main' && 'production' || 'development' }}
+
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout code
+        uses: actions/checkout@v4
 
       - name: Build .env file
-        id: build-env
         uses: engagementlabs/actions/.github/actions/build-env@main
         with:
           secrets-json: ${{ toJSON(secrets) }}
           vars-json: ${{ toJSON(vars) }}
-          env-secrets-file: '.env-secrets'
+          continue-on-missing: 'true' # Optional
+          env-secrets-file: '.env-secrets' # Optional
 
       - name: Setup SSH
         uses: engagementlabs/actions/.github/actions/setup-ssh@main
         with:
           ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
-          ssh-host: deploy.example.com
-          ssh-public-key: ${{ secrets.SSH_PUBLIC_KEY }}
+          ssh-host: ${{ secrets.SSH_HOST }}
+          ssh-public-key: ${{ vars.SSH_PUBLIC_KEY }} # Optional
 
-      - name: Deploy .env to server
+      - name: Deploy .env file
         uses: engagementlabs/actions/.github/actions/deploy-env@main
         with:
-          ssh-user: ubuntu
-          ssh-host: deploy.example.com
+          ssh-user: ${{ secrets.SSH_USER }}
+          ssh-host: ${{ secrets.SSH_HOST }}
           env-file: .env
-          remote-path: /app/.env
+          remote-path: /opt/server/temp/autoenv/.env
+
+      # Example of deploying a docker application
+      # - name: Deploy application
+      #   uses: engagementlabs/actions/.github/actions/deploy-docker@main
+      #   with:
+      #     ssh-user: ${{ secrets.SSH_USER }}
+      #     ssh-host: ${{ secrets.SSH_HOST }}
+      #     app-directory: /opt/server/sites/${{ vars.APP_DOMAIN }}/src
+      #     git-branch: ${{ github.ref_name }}
+      #     environment: ${{ github.ref_name == 'main' && 'production' || 'dev' }}
+
+      # **IMPORTANT** ALWAYS REMEMBER TO CLEAN UP AFTER YOU RAN YOUR PIPELINE
+      - name: Cleanup SSH
+        if: always()
+        run: |
+          rm -f ~/.ssh/id_rsa
+          rm -f .env
 ```
