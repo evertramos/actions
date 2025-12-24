@@ -70,26 +70,56 @@ fi
 mapfile -t EXISTING_SECRETS < <("${GH_CMD[@]}" secret list --env "$ENV_NAME" --json name -q '.[].name' 2>/dev/null || true)
 mapfile -t EXISTING_VARS    < <("${GH_CMD[@]}" variable list --env "$ENV_NAME" --json name -q '.[].name' 2>/dev/null || true)
 
-# Build lookup via associative arrays
-declare -A LOOKUP
-for s in "${EXISTING_SECRETS[@]}"; do LOOKUP[$s]=1; done
-for v in "${EXISTING_VARS[@]}";    do LOOKUP[$v]=1; done
+# Build lookups
+declare -A LOOKUP_TARGET
+for s in "${EXISTING_SECRETS[@]}"; do LOOKUP_TARGET[$s]=1; done
+for v in "${EXISTING_VARS[@]}";    do LOOKUP_TARGET[$v]=1; done
 
+declare -A LOOKUP_FILE
+for k in "${DESIRED[@]}"; do LOOKUP_FILE[$k]=1; done
+
+# Missing in target (present in file, absent in secrets/vars)
 missing=()
 for key in "${DESIRED[@]}"; do
-    if [[ -z "${LOOKUP[$key]:-}" ]]; then
+    if [[ -z "${LOOKUP_TARGET[$key]:-}" ]]; then
         missing+=("$key")
     fi
 done
 
+# Extra in target (present in secrets/vars, absent in file)
+extra=()
+for key in "${EXISTING_SECRETS[@]}" "${EXISTING_VARS[@]}"; do
+    if [[ -z "${LOOKUP_FILE[$key]:-}" ]]; then
+        extra+=("$key")
+    fi
+done
+
 # Report
+status=0
 if [[ ${#missing[@]} -eq 0 ]]; then
-    echo "✅ All ${#DESIRED[@]} entries from $ENV_FILE exist as secrets or variables in '$ENV_NAME'."
-    exit 0
+    echo "✅ No missing entries (file -> target)"
 else
-    echo "❌ Missing entries (${#missing[@]}):"
+    echo "❌ Missing in target (${#missing[@]}):"
     for m in "${missing[@]}"; do
         echo "  - $m"
     done
-    exit 1
+    status=1
 fi
+
+if [[ ${#extra[@]} -eq 0 ]]; then
+    echo "✅ No extra entries (target -> file)"
+else
+    echo "❌ Extra in target (${#extra[@]}):"
+    for e in "${extra[@]}"; do
+        echo "  - $e"
+    done
+    status=1
+fi
+
+echo "" 
+echo "Summary:"
+echo "  From file (.env-secrets): ${#DESIRED[@]} entries"
+echo "  In target (secrets+variables): $(( ${#EXISTING_SECRETS[@]} + ${#EXISTING_VARS[@]} )) entries"
+echo "  Missing: ${#missing[@]} | Extra: ${#extra[@]}"
+
+exit $status
