@@ -115,6 +115,16 @@ If you use the default values as shown below, you don't need to specify the Dock
 
 > In our example we use the APP_DOMAIN variable as the site path
 
+### 5. Add the lines below to your .gitignore ⚠️
+
+These lines will ensure all files starting with .env (backups) are ignored, while allowing specific files to be commited:
+
+```env
+.env*
+!.env-secrets
+!.env.example
+```
+
 ## How to Use 🎯
 
 ### Complete example
