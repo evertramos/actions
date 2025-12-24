@@ -40,17 +40,17 @@ REDIS_PORT
 REDIS_PASSWORD
 ```
 
-> **[IMPORTANT]** Make sure to:
+> **⚠️ [IMPORTANT]** Make sure to:
 > - Add only the variable NAME, **without value**
 > - One variable per line
-> - Lines starting with >re comments and will be ignored
+> - Lines starting with '#' are comments and will be ignored
 > - Empty lines are ignored
 > - Do not use equal sign ('=') at the end
 
 ### 2. Add Secrets/Variables using GitHub Environments
 
-In GitHub there is secrets and variables for the organization, for the repository and for each environment
-in your repo. You may choose which one use it.
+In GitHub there are secrets and variables for the organization, for the repository and for each environment
+in your repo. You may choose which one to use.
 
 We suggest always using environment once you may want to have a DB info for production, another for
 development, staging and so on.
@@ -63,13 +63,13 @@ development, staging and so on.
 3. Under **Environment secrets**, add each secret listed in `.env-secrets`
 4. Under **Environment variables**, add public variables listed in `.env-secrets`
 
-> **[IMPORTANT]** Make sure to add as variables only the content that can be read by anyone who access
-> the repo, and use secrets to sensitive information such as password, tokens, private url etc.
+> **⚠️ [IMPORTANT]** Make sure to add as variables only the content that can be read by anyone who accesses
+> the repo, and use secrets for sensitive information such as passwords, tokens, private URLs etc.
 
 ### 3. Configure SSH on GitHub Environments
 
-In order to access a server we use SSH protocol. You must pass your host, user, private key,
-and optinally, your public key that will be used to validate your private key.
+In order to access a server we use the SSH protocol. You must pass your host, user, private key,
+and optionally, your public key that will be used to validate your private key.
 
 #### Add these values to:
 
@@ -87,7 +87,7 @@ and optinally, your public key that will be used to validate your private key.
    ```bash
    yourhost.com
    ```
-5. Add `SSH_PUBLIC_KEY` to **varisbles** (optional, for validation):
+5. Add `SSH_PUBLIC_KEY` to **variables** (optional, for validation):
    ```bash
    cat ~/.ssh/deploy_key.pub
    ```
@@ -156,7 +156,7 @@ jobs:
       #     git-branch: ${{ github.ref_name }}
       #     environment: ${{ github.ref_name == 'main' && 'production' || 'dev' }}
 
-      # **IMPORTANT** ALWAYS REMEMBER TO CLEAN UP AFTER YOU RAN YOUR PIPELINE
+      # ⚠️ **IMPORTANT** ALWAYS REMEMBER TO CLEAN UP AFTER YOU RAN YOUR PIPELINE
       - name: Cleanup SSH
         if: always()
         run: |
