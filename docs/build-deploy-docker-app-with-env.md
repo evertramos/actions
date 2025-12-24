@@ -96,8 +96,9 @@ and optionally, your public key that will be used to validate your private key.
 
 ### 4. Deploy your application
 
-You must have a Dockerfile and a Docker Compose file for each environment. If you use the default
-values as shown below, you don't need to specify the Docker Compose file names:
+This deployment uses the current git repo to update the application with `git pull`.
+You must have a Dockerfile and a Docker Compose file for each environment in the root folder.
+If you use the default values as shown below, you don't need to specify the Docker Compose file names:
 
 ```yaml
 - name: Deploy application
