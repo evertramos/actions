@@ -1,0 +1,69 @@
+name: Deploy Application
+description: Deploys application via git pull and docker compose on remote server
+
+inputs:
+  ssh-user:
+    description: SSH username
+    required: true
+  ssh-host:
+    description: SSH hostname or IP
+    required: true
+  app-directory:
+    description: Application directory on remote server
+    required: true
+  git-branch:
+    description: Git branch to pull
+    required: true
+  environment:
+    description: Environment name (dev or production)
+    required: true
+  compose-file-dev:
+    description: Docker compose file for dev environment
+    required: false
+    default: 'docker-compose.develop.yml'
+  compose-file-prod:
+    description: Docker compose file for production environment
+    required: false
+    default: 'docker-compose.yml'
+
+runs:
+  using: composite
+  steps:
+    - name: Deploy application to server
+      shell: bash
+      run: |
+        SSH_USER="${{ inputs.ssh-user }}"
+        SSH_HOST="${{ inputs.ssh-host }}"
+        APP_DIR="${{ inputs.app-directory }}"
+        BRANCH="${{ inputs.git-branch }}"
+        ENV="${{ inputs.environment }}"
+        COMPOSE_DEV="${{ inputs.compose-file-dev }}"
+        COMPOSE_PROD="${{ inputs.compose-file-prod }}"
+
+        ssh -i ~/.ssh/id_rsa "${SSH_USER}@${SSH_HOST}" /bin/bash <<EOF
+          set -e
+
+          cd "${APP_DIR}"
+          git pull origin ${BRANCH}
+
+          # Verify .env file
+          if [ -f .env ]; then
+            echo "✅ .env file found on server"
+            echo "📋 Variables configured: \$(grep -c "=" .env || echo "0")"
+          else
+            echo "⚠️ .env file not found!"
+          fi
+
+          # Deploy based on environment
+          if [ "${ENV}" = "dev" ]; then
+            echo "🚀 Deploying dev environment..."
+            docker compose -f ${COMPOSE_DEV} build --no-cache
+            docker compose -f ${COMPOSE_DEV} up -d
+          else
+            echo "🚀 Deploying production environment..."
+            docker compose -f ${COMPOSE_PROD} build --no-cache
+            docker compose -f ${COMPOSE_PROD} up -d
+          fi
+
+          echo "✅ Application deployed successfully"
+        EOF

@@ -1,6 +1,6 @@
-# Deploy .env file 🔑
+# Deploy Docker Applications with .env file 🚀
 
-Set of actions to build `.env` files, configure SSH keys and publish .env file to remote servers securely and automatically.
+Set of actions to build `.env` file, configure SSH keys and publish .env file to remote servers securely and automatically, and build your docker application using docker compose.
 
 ## Objective 🎯
 
@@ -9,6 +9,8 @@ Automate environment variable deployment:
 - **Configure SSH** for secure server access
 - **Automatic backup** of previous .env on server
 - **Publish .env** to remote server
+- **Update app image** on remote server
+- **Restart your container** on remote server (using docker compose)
 
 ## Initial Setup 📋
 
@@ -52,11 +54,11 @@ REDIS_PASSWORD
 In GitHub there are secrets and variables for the organization, for the repository and for each environment
 in your repo. You may choose which one to use.
 
-We suggest always using environment once you may want to have a DB info for production, another for
+We suggest always using environments since you may want to have DB info for production, another for
 development, staging and so on.
 
 
-#### Creating each environment and add Secrets/Variables:
+#### Creating each environment and adding Secrets/Variables:
 
 1. In your repo, go to **Settings** > **Environments**
 2. Click on the environment (or create a new one)
@@ -82,8 +84,8 @@ and optionally, your public key that will be used to validate your private key.
    ```bash
    username
    ```
-   > Never use 'root' user in your servers
-4. Add `SSH_HOST` to **variables** with your host name or ip address:
+  > Never use the 'root' user on your servers
+4. Add `SSH_HOST` to **variables** with your host name or IP address:
    ```bash
    yourhost.com
    ```
@@ -91,6 +93,26 @@ and optionally, your public key that will be used to validate your private key.
    ```bash
    cat ~/.ssh/deploy_key.pub
    ```
+
+### 4. Deploy your application
+
+You must have a Dockerfile and a Docker Compose file for each environment. If you use the default
+values as shown below, you don't need to specify the Docker Compose file names:
+
+```yaml
+- name: Deploy application
+  uses: engagementlabs/actions/.github/actions/deploy-docker-app@main
+  with:
+    ssh-user: ${{ secrets.SSH_USER }}
+    ssh-host: ${{ secrets.SSH_HOST }}
+    app-directory: /opt/server/sites/${{ vars.APP_DOMAIN }}/src
+    git-branch: ${{ github.ref_name }}
+    environment: ${{ github.ref_name == 'main' && 'production' || 'dev' }}
+    compose-file-dev: 'docker-compose.develop.yml'  # Optional
+    compose-file-prod: 'docker-compose.yml'         # Optional
+```
+
+> In our example we use the APP_DOMAIN variable as the site path
 
 ## How to Use 🎯
 
@@ -146,15 +168,16 @@ jobs:
           env-file: .env
           remote-path: /opt/server/temp/autoenv/.env
 
-      # Example of deploying a docker application
-      # - name: Deploy application
-      #   uses: engagementlabs/actions/.github/actions/deploy-docker@main
-      #   with:
-      #     ssh-user: ${{ secrets.SSH_USER }}
-      #     ssh-host: ${{ secrets.SSH_HOST }}
-      #     app-directory: /opt/server/sites/${{ vars.APP_DOMAIN }}/src
-      #     git-branch: ${{ github.ref_name }}
-      #     environment: ${{ github.ref_name == 'main' && 'production' || 'dev' }}
+      - name: Deploy application
+        uses: engagementlabs/actions/.github/actions/deploy-docker-app@main
+        with:
+          ssh-user: ${{ secrets.SSH_USER }}
+          ssh-host: ${{ secrets.SSH_HOST }}
+          app-directory: /opt/server/sites/${{ vars.APP_DOMAIN }}/src
+          git-branch: ${{ github.ref_name }}
+          environment: ${{ github.ref_name == 'main' && 'production' || 'dev' }}
+          compose-file-dev: 'docker-compose.develop.yml' # Optional
+          compose-file-prod: 'docker-compose.yml' # Optional
 
       # ⚠️ **IMPORTANT** ALWAYS REMEMBER TO CLEAN UP AFTER YOU RAN YOUR PIPELINE
       - name: Cleanup SSH
