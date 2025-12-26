@@ -64,6 +64,13 @@ runs:
         SSH_USER: ${{ inputs.ssh-user }}
         SSH_HOST: ${{ inputs.ssh-host }}
       run: |
+        # Check if local .env file exists
+        if [ ! -f "${ENV_FILE}" ]; then
+          echo "::warning::Local file '${ENV_FILE}' not found. Skipping upload."
+          echo "⚠️  File not found - skipping SCP"
+          exit 0
+        fi
+
         if [ "${REMOTE_PATH}" != "/" ]; then
           REMOTE_PATH="${REMOTE_PATH%/}"
         fi
