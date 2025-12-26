@@ -5,10 +5,15 @@ Executes automated security analysis using multiple SAST tools and secret detect
 
 🔗 **[Complete documentation](./docs/appsec.md)**
 
-## 2. Deploy Docker Applications with .env file 🚀
+## 2. Deploy Docker Applications with .env file from GitHub Secrets/Vars 🚀
 Deploy a docker applications including `.env` file from a list of environment variable names and GitHub Secrets/Variables.
 
 🔗 **[Complete documentation](./docs/build-deploy-docker-app-with-env.md)**
+
+## 3. Deploy Kubernetes Secrets from GitHub Secrets/Vars 🔐
+Build and deploy Kubernetes Secrets from GitHub Secrets/Variables using `.env-secrets` file.
+
+🔗 **[Complete documentation](./docs/build-deploy-k8s-secrets-with-env.md)**
 
 ---
 

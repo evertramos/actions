@@ -1,4 +1,4 @@
-# Deploy Docker Applications with .env file 🚀
+# Deploy Docker Applications with .env file from GitHub Secrets/Vars 🚀
 
 Set of actions to build `.env` file, configure SSH keys and publish .env file to remote servers securely and automatically, and build your docker application using docker compose.
 
