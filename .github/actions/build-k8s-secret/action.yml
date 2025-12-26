@@ -44,8 +44,19 @@ runs:
         ACTOR: ${{ github.actor }}
       run: |
         # Variables
-        TIMESTAMP=$(date -u +'%Y%m%dt%H%M%Sz')
-        BACKUP_SECRET_NAME="${SECRET_NAME}-bkp-${TIMESTAMP}-run-id-${RUN_ID}-user-${ACTOR}"
+        TIMESTAMP=$(date -u +'%Y%m%dT%H%M%SZ')
+
+        # Sanitize ACTOR to comply with RFC 1123
+        ACTOR_SAFE=$(echo "$ACTOR" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9.-]/-/g' | sed 's/^-*//;s/-*$//')
+
+        # Build backup name
+        BACKUP_SECRET_NAME="${SECRET_NAME}-bkp-${TIMESTAMP}-run-id-${RUN_ID}-user-${ACTOR_SAFE}"
+        
+        # Sanitize entire name to RFC 1123 compliant
+        BACKUP_SECRET_NAME=$(echo "$BACKUP_SECRET_NAME" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9.-]/-/g')
+        
+        # Truncate to max 253 characters and remove trailing hyphens
+        BACKUP_SECRET_NAME=$(echo "$BACKUP_SECRET_NAME" | cut -c1-253 | sed 's/-*$//')
 
         echo "Creating backup secret: $BACKUP_SECRET_NAME"
 
