@@ -70,3 +70,9 @@ runs:
 
         scp -i ~/.ssh/id_rsa "${ENV_FILE}" "${SSH_USER}@${SSH_HOST}:${REMOTE_PATH}/${ENV_FILE}"
         echo "✅ .env file sent to server"
+
+    - name: Clean up temporary files
+      run: |
+        rm -f .env
+        echo "✅ Temporary file removed"
+
