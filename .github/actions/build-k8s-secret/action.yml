@@ -92,11 +92,16 @@ runs:
         wc -l < secret.yml
 
     - name: Apply Kubernetes Secret
+      shell: bash
+      env:
+        SECRET_NAME: ${{ inputs.secret-name }}
+        NAMESPACE: ${{ inputs.namespace }}
       run: |
         kubectl apply -f secret.yml
-        echo "✅ Secret applied to namespace $REPO_NAME-$ENV_SUFFIX"
+        echo "✅ Secret applied to namespace ${NAMESPACE}"
 
     - name: Clean up temporary files
+      shell: bash
       run: |
         rm -f .env secret.yml
         echo "✅ Temporary files removed"
