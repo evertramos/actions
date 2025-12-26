@@ -18,17 +18,21 @@ runs:
   steps:
     - name: Setup SSH key
       shell: bash
+      env:
+        SSH_PRIVATE_KEY: ${{ inputs.ssh-private-key }}
+        SSH_HOST: ${{ inputs.ssh-host }}
       run: |
         mkdir -p ~/.ssh
-        echo "${{ inputs.ssh-private-key }}" > ~/.ssh/id_rsa
+        echo "$SSH_PRIVATE_KEY" > ~/.ssh/id_rsa
         chmod 600 ~/.ssh/id_rsa
-        ssh-keyscan -H ${{ inputs.ssh-host }} >> ~/.ssh/known_hosts
+        ssh-keyscan -H "$SSH_HOST" >> ~/.ssh/known_hosts
 
     - name: Validate SSH key (optional)
       shell: bash
+      env:
+        SSH_PUBLIC_KEY: ${{ inputs.ssh-public-key }}
       run: |
-        expected_pub="${{ inputs.ssh-public-key }}"
-        if [ -z "$expected_pub" ]; then
+        if [ -z "$SSH_PUBLIC_KEY" ]; then
           echo "::warning::ssh-public-key is empty; skipping key validation."
           exit 0
         fi
@@ -39,7 +43,7 @@ runs:
           exit 0
         fi
 
-        if [ "$actual_pub" != "$expected_pub" ]; then
+        if [ "$actual_pub" != "$SSH_PUBLIC_KEY" ]; then
           echo "::warning::Private key does not match expected public key. Continuing anyway."
           exit 0
         fi

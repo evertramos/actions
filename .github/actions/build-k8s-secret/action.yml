@@ -34,15 +34,42 @@ runs:
         env-secrets-file: ${{ inputs.env-secrets-file }}
         continue-on-missing: ${{ inputs.continue-on-missing }}
 
+    - name: Backup Kubernetes Secret in cluster
+      if: ${{ success() }}
+      shell: bash
+      env:
+        SECRET_NAME: ${{ inputs.secret-name }}
+        NAMESPACE: ${{ inputs.namespace }}
+        RUN_ID: ${{ github.run_id }}
+        ACTOR: ${{ github.actor }}
+      run: |
+        # Variables
+        TIMESTAMP=$(date -u +'%Y%m%dT%H%M%SZ')
+        BACKUP_SECRET_NAME="${SECRET_NAME}-bkp-${TIMESTAMP}-action-run-${RUN_ID}-${ACTOR}"
+
+        echo "Creating backup secret: $BACKUP_SECRET_NAME"
+
+        # Get secret and create backup copy
+        kubectl get secret "$SECRET_NAME" \
+          -n "$NAMESPACE" \
+          -o yaml | \
+          sed "s/name: $SECRET_NAME/name: $BACKUP_SECRET_NAME/" | \
+          kubectl apply -f -
+
+        echo "✅ Secret backup created in cluster: $BACKUP_SECRET_NAME"
+
     - name: Create Kubernetes Secret YAML
       shell: bash
+      env:
+        SECRET_NAME: ${{ inputs.secret-name }}
+        NAMESPACE: ${{ inputs.namespace }}
       run: |
-        cat > secret.yml << 'EOL'
+        cat > secret.yml <<EOL
         apiVersion: v1
         kind: Secret
         metadata:
-          name: ${{ inputs.secret-name }}
-          namespace: ${{ inputs.namespace }}
+          name: ${SECRET_NAME}
+          namespace: ${NAMESPACE}
         type: Opaque
         stringData:
         EOL
@@ -60,6 +87,6 @@ runs:
         done < .env
 
         echo "✅ Kubernetes Secret YAML created"
-        echo "📋 Secret: ${{ inputs.secret-name }} in namespace ${{ inputs.namespace }}"
+        echo "📋 Secret: ${SECRET_NAME} in namespace ${NAMESPACE}"
         echo "📋 Total lines:"
         wc -l < secret.yml

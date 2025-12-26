@@ -25,11 +25,16 @@ runs:
     - name: Build .env file
       id: build-env
       shell: bash
+      env:
+        SECRETS_JSON: ${{ inputs.secrets-json }}
+        VARS_JSON: ${{ inputs.vars-json }}
+        ENV_SECRETS_FILE: ${{ inputs.env-secrets-file }}
+        CONTINUE_ON_MISSING: ${{ inputs.continue-on-missing }}
       run: |
         # Disable command echoing to prevent secrets exposure
         set +x
 
-        echo "📋 Building .env file from ${{ inputs.env-secrets-file }}..."
+        echo "📋 Building .env file from ${ENV_SECRETS_FILE}..."
 
         # Create secure temporary directory with restricted permissions
         # mktemp -d always creates a NEW unique directory, no collision risk
@@ -44,8 +49,8 @@ runs:
         VARS_FILE="$TEMP_DIR/vars.json"
         TEMP_ENV_FILE="$TEMP_DIR/.env"
 
-        echo '${{ inputs.secrets-json }}' > "$SECRETS_FILE"
-        echo '${{ inputs.vars-json }}' > "$VARS_FILE"
+        echo "$SECRETS_JSON" > "$SECRETS_FILE"
+        echo "$VARS_JSON" > "$VARS_FILE"
         chmod 600 "$SECRETS_FILE" "$VARS_FILE"
 
         # Function to get value from secret or variable
@@ -74,9 +79,9 @@ runs:
         NOT_FOUND_COUNT=0
         MISSING_VARS=""
 
-        if [ ! -f "${{ inputs.env-secrets-file }}" ]; then
-          echo "::error file=${{ inputs.env-secrets-file }}::File ${{ inputs.env-secrets-file }} not found! Create this file with the list of environment variable names."
-          echo "❌ File ${{ inputs.env-secrets-file }} not found!"
+        if [ ! -f "$ENV_SECRETS_FILE" ]; then
+          echo "::error file=${ENV_SECRETS_FILE}::File ${ENV_SECRETS_FILE} not found! Create this file with the list of environment variable names."
+          echo "❌ File ${ENV_SECRETS_FILE} not found!"
           exit 1
         fi
 
@@ -115,7 +120,7 @@ runs:
 
             # Clear value from memory
             unset value
-          done < "${{ inputs.env-secrets-file }}"
+          done < "$ENV_SECRETS_FILE"
 
           echo ""
           echo "✅ .env file created with $VAR_COUNT variables"
@@ -127,7 +132,7 @@ runs:
             echo "::error::$NOT_FOUND_COUNT variable(s) not found: $MISSING_VARS"
             echo "⚠️  $NOT_FOUND_COUNT variable(s) not found: $MISSING_VARS"
 
-            if [ "${{ inputs.continue-on-missing }}" != "true" ]; then
+            if [ "$CONTINUE_ON_MISSING" != "true" ]; then
               echo "::notice::Add these variables to your repository Settings → Secrets and variables → Actions"
               echo "❌ Failing due to missing variables/secrets."
               exit 1

@@ -31,15 +31,15 @@ runs:
   steps:
     - name: Deploy application to server
       shell: bash
+      env:
+        SSH_USER: ${{ inputs.ssh-user }}
+        SSH_HOST: ${{ inputs.ssh-host }}
+        APP_DIR: ${{ inputs.app-directory }}
+        BRANCH: ${{ inputs.git-branch }}
+        ENV: ${{ inputs.environment }}
+        COMPOSE_DEV: ${{ inputs.compose-file-dev }}
+        COMPOSE_PROD: ${{ inputs.compose-file-prod }}
       run: |
-        SSH_USER="${{ inputs.ssh-user }}"
-        SSH_HOST="${{ inputs.ssh-host }}"
-        APP_DIR="${{ inputs.app-directory }}"
-        BRANCH="${{ inputs.git-branch }}"
-        ENV="${{ inputs.environment }}"
-        COMPOSE_DEV="${{ inputs.compose-file-dev }}"
-        COMPOSE_PROD="${{ inputs.compose-file-prod }}"
-
         ssh -i ~/.ssh/id_rsa "${SSH_USER}@${SSH_HOST}" /bin/bash <<EOF
           set -e
 
