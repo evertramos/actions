@@ -72,6 +72,7 @@ runs:
         echo "✅ .env file sent to server"
 
     - name: Clean up temporary files
+      shell: bash
       run: |
         rm -f .env
         echo "✅ Temporary file removed"
