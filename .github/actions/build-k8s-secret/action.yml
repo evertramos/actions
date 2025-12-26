@@ -58,6 +58,13 @@ runs:
         # Truncate to max 253 characters and remove trailing hyphens
         BACKUP_SECRET_NAME=$(echo "$BACKUP_SECRET_NAME" | cut -c1-253 | sed 's/-*$//')
 
+        # Check if secret exists before attempting backup
+        if ! kubectl get secret "$SECRET_NAME" -n "$NAMESPACE" &>/dev/null; then
+          echo "::warning::Secret '$SECRET_NAME' not found in namespace '$NAMESPACE'. Skipping backup."
+          echo "⚠️  Secret not found - skipping backup"
+          exit 0
+        fi
+
         echo "Creating backup secret: $BACKUP_SECRET_NAME"
 
         # Get secret and create backup copy
