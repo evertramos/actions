@@ -41,10 +41,11 @@ runs:
         SECRET_NAME: ${{ inputs.secret-name }}
         NAMESPACE: ${{ inputs.namespace }}
         RUN_ID: ${{ github.run_id }}
+        ACTOR: ${{ github.actor }}
       run: |
         # Variables
-        TIMESTAMP=$(date -u +'%Y%m%d-%H%M%Sz')
-        BACKUP_SECRET_NAME="${SECRET_NAME}-bkp-${TIMESTAMP}-${RUN_ID}"
+        TIMESTAMP=$(date -u +'%Y%m%dt%H%M%Sz')
+        BACKUP_SECRET_NAME="${SECRET_NAME}-bkp-${TIMESTAMP}-run-id-${RUN_ID}-user-${ACTOR}"
 
         echo "Creating backup secret: $BACKUP_SECRET_NAME"
 
