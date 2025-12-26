@@ -90,3 +90,14 @@ runs:
         echo "📋 Secret: ${SECRET_NAME} in namespace ${NAMESPACE}"
         echo "📋 Total lines:"
         wc -l < secret.yml
+
+    - name: Apply Kubernetes Secret
+      run: |
+        kubectl apply -f secret.yml
+        echo "✅ Secret applied to namespace $REPO_NAME-$ENV_SUFFIX"
+
+    - name: Clean up temporary files
+      run: |
+        rm -f .env secret.yml
+        echo "✅ Temporary files removed"
+
