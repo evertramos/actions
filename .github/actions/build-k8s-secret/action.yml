@@ -1,0 +1,65 @@
+name: 'Build Kubernetes Secret'
+description: 'Builds a Kubernetes Secret from GitHub Secrets/Variables'
+inputs:
+  secrets-json:
+    description: 'GitHub secrets as JSON (use toJSON(secrets))'
+    required: true
+  vars-json:
+    description: 'GitHub variables as JSON (use toJSON(vars))'
+    required: true
+  env-secrets-file:
+    description: 'Path to .env-secrets file'
+    required: false
+    default: '.env-secrets'
+  namespace:
+    description: 'Kubernetes namespace for the secret'
+    required: true
+  secret-name:
+    description: 'Name of the Kubernetes secret'
+    required: false
+    default: 'app-secrets'
+  continue-on-missing:
+    description: 'Continue if secrets/variables are missing'
+    required: false
+    default: 'true'
+
+runs:
+  using: "composite"
+  steps:
+    - name: Build .env file
+      uses: engagementlabs/actions/.github/actions/build-env@main
+      with:
+        secrets-json: ${{ inputs.secrets-json }}
+        vars-json: ${{ inputs.vars-json }}
+        env-secrets-file: ${{ inputs.env-secrets-file }}
+        continue-on-missing: ${{ inputs.continue-on-missing }}
+
+    - name: Create Kubernetes Secret YAML
+      shell: bash
+      run: |
+        cat > secret.yml << 'EOL'
+        apiVersion: v1
+        kind: Secret
+        metadata:
+          name: ${{ inputs.secret-name }}
+          namespace: ${{ inputs.namespace }}
+        type: Opaque
+        stringData:
+        EOL
+
+        # Read .env and convert to YAML format
+        while IFS='=' read -r key value; do
+          # Skip empty lines and comments
+          if [ -n "$key" ] && [ "${key:0:1}" != "#" ]; then
+            # Remove leading/trailing whitespace from key
+            key=$(echo "$key" | xargs)
+            # Escape special characters in value and remove quotes if present
+            value=$(echo "$value" | sed 's/^["'\'']//' | sed 's/["'\'']$//' | sed 's/"/\\"/g')
+            echo "  $key: \"$value\"" >> secret.yml
+          fi
+        done < .env
+
+        echo "✅ Kubernetes Secret YAML created"
+        echo "📋 Secret: ${{ inputs.secret-name }} in namespace ${{ inputs.namespace }}"
+        echo "📋 Total lines:"
+        wc -l < secret.yml
