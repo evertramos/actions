@@ -17,6 +17,27 @@ Build and deploy Kubernetes Secrets from GitHub Secrets/Variables using `.env-se
 
 ---
 
+## Scripts 🔧
+
+Utility scripts for managing GitHub Secrets and Variables locally.
+
+### 1. Clone Environment Secrets
+Clone all secrets and variables from one environment to another.
+
+🔗 **[Documentation](./docs/scripts-clone-environment-secrets.md)**
+
+### 2. Compare Environment Entries
+Compare `.env-secrets` file with GitHub environment to identify missing entries.
+
+🔗 **[Documentation](./docs/scripts-compare-env-entries.md)**
+
+### 3. Create Environment Secrets
+Bulk create secrets or variables from a `.env` file.
+
+🔗 **[Documentation](./docs/scripts-create-environment-secrets.md)**
+
+---
+
 ## Development Standards
 
 We recommend using the **KISS** principle (*Keep It Simple*) for easy reading and maintenance of *Actions*.
