@@ -25,7 +25,21 @@ runs:
         mkdir -p ~/.ssh
         echo "$SSH_PRIVATE_KEY" > ~/.ssh/id_rsa
         chmod 600 ~/.ssh/id_rsa
-        ssh-keyscan -H "$SSH_HOST" >> ~/.ssh/known_hosts
+        
+        # Try to add host to known_hosts with timeout and error handling
+        if command -v ssh-keyscan &> /dev/null; then
+          timeout 10 ssh-keyscan -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null || {
+            echo "::warning::Failed to add $SSH_HOST to known_hosts via ssh-keyscan. Setting StrictHostKeyChecking=no as fallback."
+            echo "Host $SSH_HOST" >> ~/.ssh/config
+            echo "  StrictHostKeyChecking=no" >> ~/.ssh/config
+            chmod 600 ~/.ssh/config
+          }
+        else
+          echo "::warning::ssh-keyscan not found. Setting StrictHostKeyChecking=no as fallback."
+          echo "Host $SSH_HOST" >> ~/.ssh/config
+          echo "  StrictHostKeyChecking=no" >> ~/.ssh/config
+          chmod 600 ~/.ssh/config
+        fi
 
     - name: Validate SSH key (optional)
       shell: bash
