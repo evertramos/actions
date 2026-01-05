@@ -5,6 +5,8 @@ inputs:
   # K8s deployment outcomes
   kubeconfig_outcome: { required: false }
   secret_build_outcome: { required: false }
+  build_image_outcome: { required: false }
+  update_deployment_outcome: { required: false }
   # VPS/Docker deployment outcomes
   deploy_env_outcome: { required: false }
   deploy_app_outcome: { required: false }
@@ -12,6 +14,8 @@ inputs:
   cluster_name: { required: false }
   namespace: { required: false }
   deployment: { required: false }
+  registry_url: { required: false }
+  image_tag: { required: false }
   # Environment detection
   production_branch: { required: false, default: 'main' }
 
@@ -24,14 +28,14 @@ runs:
         STATUS_ICON="❓"; STATUS_TEXT="Unknown"
 
         # K8s deployment
-        if [ -n "${{ inputs.kubeconfig_outcome }}" ] || [ -n "${{ inputs.secret_build_outcome }}" ]; then
-          if [ "${{ inputs.kubeconfig_outcome }}" = "success" ] && [ "${{ inputs.secret_build_outcome }}" = "success" ]; then
+        if [ -n "${{ inputs.kubeconfig_outcome }}" ] || [ -n "${{ inputs.secret_build_outcome }}" ] || [ -n "${{ inputs.build_image_outcome }}" ] || [ -n "${{ inputs.update_deployment_outcome }}" ]; then
+          if [ "${{ inputs.kubeconfig_outcome }}" = "success" ] && [ "${{ inputs.secret_build_outcome }}" = "success" ] && [ "${{ inputs.build_image_outcome }}" != "failure" ] && [ "${{ inputs.update_deployment_outcome }}" != "failure" ]; then
             STATUS_ICON="✅"; STATUS_TEXT="Deployment Succeeded"
-          elif [ "${{ inputs.kubeconfig_outcome }}" = "failure" ] || [ "${{ inputs.secret_build_outcome }}" = "failure" ]; then
+          elif [ "${{ inputs.kubeconfig_outcome }}" = "failure" ] || [ "${{ inputs.secret_build_outcome }}" = "failure" ] || [ "${{ inputs.build_image_outcome }}" = "failure" ] || [ "${{ inputs.update_deployment_outcome }}" = "failure" ]; then
             STATUS_ICON="❌"; STATUS_TEXT="Deployment Failed"
-          elif [ "${{ inputs.kubeconfig_outcome }}" = "cancelled" ] || [ "${{ inputs.secret_build_outcome }}" = "cancelled" ]; then
+          elif [ "${{ inputs.kubeconfig_outcome }}" = "cancelled" ] || [ "${{ inputs.secret_build_outcome }}" = "cancelled" ] || [ "${{ inputs.build_image_outcome }}" = "cancelled" ] || [ "${{ inputs.update_deployment_outcome }}" = "cancelled" ]; then
             STATUS_ICON="⚪"; STATUS_TEXT="Deployment Cancelled"
-          elif [ "${{ inputs.kubeconfig_outcome }}" = "skipped" ] || [ "${{ inputs.secret_build_outcome }}" = "skipped" ]; then
+          elif [ "${{ inputs.kubeconfig_outcome }}" = "skipped" ] || [ "${{ inputs.secret_build_outcome }}" = "skipped" ] || [ "${{ inputs.build_image_outcome }}" = "skipped" ] || [ "${{ inputs.update_deployment_outcome }}" = "skipped" ]; then
             STATUS_ICON="⚪"; STATUS_TEXT="Deployment Skipped"
           fi
         # VPS/Docker deployment
@@ -78,6 +82,18 @@ runs:
         if [ -n "${{ inputs.secret_build_outcome }}" ]; then
           echo "- Secret Build: ${{ inputs.secret_build_outcome }}"
         fi
+        if [ -n "${{ inputs.build_image_outcome }}" ]; then
+          echo "- Build Image: ${{ inputs.build_image_outcome }}"
+        fi
+        if [ -n "${{ inputs.update_deployment_outcome }}" ]; then
+          echo "- Update Deployment: ${{ inputs.update_deployment_outcome }}"
+        fi
+        if [ -n "${{ inputs.registry_url }}" ]; then
+          echo "- Registry URL: ${{ inputs.registry_url }}"
+        fi
+        if [ -n "${{ inputs.image_tag }}" ]; then
+          echo "- Image Tag: ${{ inputs.image_tag }}"
+        fi
         if [ -n "${{ inputs.deploy_env_outcome }}" ]; then
           echo "- Deploy .env: ${{ inputs.deploy_env_outcome }}"
         fi
@@ -114,6 +130,18 @@ runs:
             fi
             if [ -n "${{ inputs.secret_build_outcome }}" ]; then
               echo "- **Secret Build:** \`${{ inputs.secret_build_outcome }}\`"
+            fi
+            if [ -n "${{ inputs.build_image_outcome }}" ]; then
+              echo "- **Build Image:** \`${{ inputs.build_image_outcome }}\`"
+            fi
+            if [ -n "${{ inputs.update_deployment_outcome }}" ]; then
+              echo "- **Update Deployment:** \`${{ inputs.update_deployment_outcome }}\`"
+            fi
+            if [ -n "${{ inputs.registry_url }}" ]; then
+              echo "- **Registry URL:** \`${{ inputs.registry_url }}\`"
+            fi
+            if [ -n "${{ inputs.image_tag }}" ]; then
+              echo "- **Image Tag:** \`${{ inputs.image_tag }}\`"
             fi
             if [ -n "${{ inputs.deploy_env_outcome }}" ]; then
               echo "- **Deploy .env:** \`${{ inputs.deploy_env_outcome }}\`"
