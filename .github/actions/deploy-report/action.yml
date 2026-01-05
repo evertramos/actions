@@ -1,0 +1,127 @@
+name: deploy-report
+description: Renders deployment summary
+
+inputs:
+  # K8s deployment outcomes
+  kubeconfig_outcome: { required: false }
+  secret_build_outcome: { required: false }
+  # VPS/Docker deployment outcomes
+  deploy_env_outcome: { required: false }
+  deploy_app_outcome: { required: false }
+  # Infrastructure info (optional)
+  cluster_name: { required: false }
+  namespace: { required: false }
+  deployment: { required: false }
+  # Environment detection
+  production_branch: { required: false, default: 'main' }
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        # Determine deployment type and status
+        STATUS_ICON="❓"; STATUS_TEXT="Unknown"
+
+        # K8s deployment
+        if [ -n "${{ inputs.kubeconfig_outcome }}" ] || [ -n "${{ inputs.secret_build_outcome }}" ]; then
+          if [ "${{ inputs.kubeconfig_outcome }}" = "success" ] && [ "${{ inputs.secret_build_outcome }}" = "success" ]; then
+            STATUS_ICON="✅"; STATUS_TEXT="Deployment Succeeded"
+          elif [ "${{ inputs.kubeconfig_outcome }}" = "failure" ] || [ "${{ inputs.secret_build_outcome }}" = "failure" ]; then
+            STATUS_ICON="❌"; STATUS_TEXT="Deployment Failed"
+          elif [ "${{ inputs.kubeconfig_outcome }}" = "cancelled" ] || [ "${{ inputs.secret_build_outcome }}" = "cancelled" ]; then
+            STATUS_ICON="⚪"; STATUS_TEXT="Deployment Cancelled"
+          elif [ "${{ inputs.kubeconfig_outcome }}" = "skipped" ] || [ "${{ inputs.secret_build_outcome }}" = "skipped" ]; then
+            STATUS_ICON="⚪"; STATUS_TEXT="Deployment Skipped"
+          fi
+        # VPS/Docker deployment
+        elif [ -n "${{ inputs.deploy_env_outcome }}" ] || [ -n "${{ inputs.deploy_app_outcome }}" ]; then
+          if [ "${{ inputs.deploy_env_outcome }}" = "success" ] && [ "${{ inputs.deploy_app_outcome }}" = "success" ]; then
+            STATUS_ICON="✅"; STATUS_TEXT="Deployment Succeeded"
+          elif [ "${{ inputs.deploy_env_outcome }}" = "failure" ] || [ "${{ inputs.deploy_app_outcome }}" = "failure" ]; then
+            STATUS_ICON="❌"; STATUS_TEXT="Deployment Failed"
+          elif [ "${{ inputs.deploy_env_outcome }}" = "cancelled" ] || [ "${{ inputs.deploy_app_outcome }}" = "cancelled" ]; then
+            STATUS_ICON="⚪"; STATUS_TEXT="Deployment Cancelled"
+          fi
+        fi
+
+        # Determine environment
+        ENVIRONMENT="development"
+        if [ "${{ github.ref_name }}" = "${{ inputs.production_branch }}" ]; then
+          ENVIRONMENT="production"
+        fi
+
+        echo "========================================"
+        echo "${STATUS_ICON}  ${STATUS_TEXT}"
+        echo "----------------------------------------"
+        echo "- Deployed by: ${{ github.actor }}"
+        echo "- Trigger: ${{ github.event_name }}"
+        echo "- Branch: ${{ github.ref_name }}"
+        echo "- Commit: ${{ github.sha }}"
+        if [ -n "${{ github.event.pull_request.number }}" ]; then
+          echo "- Pull Request: #${{ github.event.pull_request.number }} - ${{ github.event.pull_request.title }}"
+          echo "- PR head → base: ${{ github.event.pull_request.head.ref }} → ${{ github.event.pull_request.base.ref }}"
+        fi
+        echo "- Environment: ${ENVIRONMENT}"
+        if [ -n "${{ inputs.cluster_name }}" ]; then
+          echo "- Cluster: ${{ inputs.cluster_name }}"
+        fi
+        if [ -n "${{ inputs.namespace }}" ]; then
+          echo "- Namespace: ${{ inputs.namespace }}"
+        fi
+        if [ -n "${{ inputs.deployment }}" ]; then
+          echo "- Deployment: ${{ inputs.deployment }}"
+        fi
+        if [ -n "${{ inputs.kubeconfig_outcome }}" ]; then
+          echo "- Kubeconfig: ${{ inputs.kubeconfig_outcome }}"
+        fi
+        if [ -n "${{ inputs.secret_build_outcome }}" ]; then
+          echo "- Secret Build: ${{ inputs.secret_build_outcome }}"
+        fi
+        if [ -n "${{ inputs.deploy_env_outcome }}" ]; then
+          echo "- Deploy .env: ${{ inputs.deploy_env_outcome }}"
+        fi
+        if [ -n "${{ inputs.deploy_app_outcome }}" ]; then
+          echo "- Deploy app: ${{ inputs.deploy_app_outcome }}"
+        fi
+        echo "- Run URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        echo "========================================"
+
+        if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+          {
+            echo "# ${STATUS_ICON} ${STATUS_TEXT}"
+            echo
+            echo "- **Deployed by:** ${{ github.actor }}"
+            echo "- **Trigger:** ${{ github.event_name }}"
+            echo "- **Branch:** ${{ github.ref_name }}"
+            echo "- **Commit:** \`${{ github.sha }}\`"
+            if [ -n "${{ github.event.pull_request.number }}" ]; then
+              echo "- **Pull Request:** #${{ github.event.pull_request.number }} - ${{ github.event.pull_request.title }}"
+              echo "- **PR head → base:** ${{ github.event.pull_request.head.ref }} → ${{ github.event.pull_request.base.ref }}"
+            fi
+            echo "- **Environment:** ${ENVIRONMENT}"
+            if [ -n "${{ inputs.cluster_name }}" ]; then
+              echo "- **Cluster:** ${{ inputs.cluster_name }}"
+            fi
+            if [ -n "${{ inputs.namespace }}" ]; then
+              echo "- **Namespace:** ${{ inputs.namespace }}"
+            fi
+            if [ -n "${{ inputs.deployment }}" ]; then
+              echo "- **Deployment:** ${{ inputs.deployment }}"
+            fi
+            if [ -n "${{ inputs.kubeconfig_outcome }}" ]; then
+              echo "- **Kubeconfig:** \`${{ inputs.kubeconfig_outcome }}\`"
+            fi
+            if [ -n "${{ inputs.secret_build_outcome }}" ]; then
+              echo "- **Secret Build:** \`${{ inputs.secret_build_outcome }}\`"
+            fi
+            if [ -n "${{ inputs.deploy_env_outcome }}" ]; then
+              echo "- **Deploy .env:** \`${{ inputs.deploy_env_outcome }}\`"
+            fi
+            if [ -n "${{ inputs.deploy_app_outcome }}" ]; then
+              echo "- **Deploy app:** \`${{ inputs.deploy_app_outcome }}\`"
+            fi
+            echo
+            echo "[View run details](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})"
+          } >> "$GITHUB_STEP_SUMMARY"
+        fi
