@@ -12,8 +12,8 @@ inputs:
   deploy_app_outcome: { required: false }
   # Infrastructure info (optional)
   cluster_name: { required: false }
-  namespace: { required: false }
-  deployment: { required: false }
+  k8s_namespace: { required: false }
+  k8s_deployment: { required: false }
   registry_url: { required: false }
   image_tag: { required: false }
   # Environment detection
@@ -27,16 +27,24 @@ runs:
         # Determine deployment type and status
         STATUS_ICON="❓"; STATUS_TEXT="Unknown"
 
-        # K8s deployment
+        # K8s deployment - check only provided outcomes
         if [ -n "${{ inputs.kubeconfig_outcome }}" ] || [ -n "${{ inputs.secret_build_outcome }}" ] || [ -n "${{ inputs.build_image_outcome }}" ] || [ -n "${{ inputs.update_deployment_outcome }}" ]; then
-          if [ "${{ inputs.kubeconfig_outcome }}" = "success" ] && [ "${{ inputs.secret_build_outcome }}" = "success" ] && [ "${{ inputs.build_image_outcome }}" != "failure" ] && [ "${{ inputs.update_deployment_outcome }}" != "failure" ]; then
-            STATUS_ICON="✅"; STATUS_TEXT="Deployment Succeeded"
-          elif [ "${{ inputs.kubeconfig_outcome }}" = "failure" ] || [ "${{ inputs.secret_build_outcome }}" = "failure" ] || [ "${{ inputs.build_image_outcome }}" = "failure" ] || [ "${{ inputs.update_deployment_outcome }}" = "failure" ]; then
+          HAS_FAILURE=false; HAS_CANCELLED=false; HAS_SKIPPED=false; ALL_SUCCESS=true
+          for outcome in "${{ inputs.kubeconfig_outcome }}" "${{ inputs.secret_build_outcome }}" "${{ inputs.build_image_outcome }}" "${{ inputs.update_deployment_outcome }}"; do
+            [ -z "$outcome" ] && continue
+            [ "$outcome" = "failure" ] && HAS_FAILURE=true
+            [ "$outcome" = "cancelled" ] && HAS_CANCELLED=true
+            [ "$outcome" = "skipped" ] && HAS_SKIPPED=true
+            [ "$outcome" != "success" ] && ALL_SUCCESS=false
+          done
+          if [ "$HAS_FAILURE" = "true" ]; then
             STATUS_ICON="❌"; STATUS_TEXT="Deployment Failed"
-          elif [ "${{ inputs.kubeconfig_outcome }}" = "cancelled" ] || [ "${{ inputs.secret_build_outcome }}" = "cancelled" ] || [ "${{ inputs.build_image_outcome }}" = "cancelled" ] || [ "${{ inputs.update_deployment_outcome }}" = "cancelled" ]; then
+          elif [ "$HAS_CANCELLED" = "true" ]; then
             STATUS_ICON="⚪"; STATUS_TEXT="Deployment Cancelled"
-          elif [ "${{ inputs.kubeconfig_outcome }}" = "skipped" ] || [ "${{ inputs.secret_build_outcome }}" = "skipped" ] || [ "${{ inputs.build_image_outcome }}" = "skipped" ] || [ "${{ inputs.update_deployment_outcome }}" = "skipped" ]; then
+          elif [ "$HAS_SKIPPED" = "true" ]; then
             STATUS_ICON="⚪"; STATUS_TEXT="Deployment Skipped"
+          elif [ "$ALL_SUCCESS" = "true" ]; then
+            STATUS_ICON="✅"; STATUS_TEXT="Deployment Succeeded"
           fi
         # VPS/Docker deployment
         elif [ -n "${{ inputs.deploy_env_outcome }}" ] || [ -n "${{ inputs.deploy_app_outcome }}" ]; then
@@ -70,11 +78,11 @@ runs:
         if [ -n "${{ inputs.cluster_name }}" ]; then
           echo "- Cluster: ${{ inputs.cluster_name }}"
         fi
-        if [ -n "${{ inputs.namespace }}" ]; then
-          echo "- Namespace: ${{ inputs.namespace }}"
+        if [ -n "${{ inputs.k8s_namespace }}" ]; then
+          echo "- Namespace: ${{ inputs.k8s_namespace }}"
         fi
-        if [ -n "${{ inputs.deployment }}" ]; then
-          echo "- Deployment: ${{ inputs.deployment }}"
+        if [ -n "${{ inputs.k8s_deployment }}" ]; then
+          echo "- Deployment: ${{ inputs.k8s_deployment }}"
         fi
         if [ -n "${{ inputs.kubeconfig_outcome }}" ]; then
           echo "- Kubeconfig: ${{ inputs.kubeconfig_outcome }}"
@@ -119,11 +127,11 @@ runs:
             if [ -n "${{ inputs.cluster_name }}" ]; then
               echo "- **Cluster:** ${{ inputs.cluster_name }}"
             fi
-            if [ -n "${{ inputs.namespace }}" ]; then
-              echo "- **Namespace:** ${{ inputs.namespace }}"
+            if [ -n "${{ inputs.k8s_namespace }}" ]; then
+              echo "- **Namespace:** ${{ inputs.k8s_namespace }}"
             fi
-            if [ -n "${{ inputs.deployment }}" ]; then
-              echo "- **Deployment:** ${{ inputs.deployment }}"
+            if [ -n "${{ inputs.k8s_deployment }}" ]; then
+              echo "- **Deployment:** ${{ inputs.k8s_deployment }}"
             fi
             if [ -n "${{ inputs.kubeconfig_outcome }}" ]; then
               echo "- **Kubeconfig:** \`${{ inputs.kubeconfig_outcome }}\`"

@@ -126,13 +126,20 @@ print_info "Target environment: $ENV_NAME"
 print_info "Creating as: ${TYPE}s"
 echo ""
 
-# Validate that environment exists
-print_info "Validating environment..."
-if ! "${GH_CMD[@]}" secret list --env "$ENV_NAME" > /dev/null 2>&1; then
-    print_error "Environment '$ENV_NAME' does not exist or is not accessible in repository '$REPO'"
-    exit 1
+# Check and create environment if needed
+print_info "Checking environment..."
+if ! gh api "repos/$REPO/environments/$ENV_NAME" > /dev/null 2>&1; then
+    print_warning "Environment '$ENV_NAME' does not exist. Creating..."
+    if gh api -X PUT "repos/$REPO/environments/$ENV_NAME" > /dev/null 2>&1; then
+        print_info "✓ Created environment '$ENV_NAME'"
+    else
+        print_error "Failed to create environment '$ENV_NAME'"
+        print_error "Ensure you have admin access to the repository"
+        exit 1
+    fi
+else
+    print_info "✓ Environment '$ENV_NAME' exists"
 fi
-print_info "✓ Environment '$ENV_NAME' exists"
 echo ""
 
 # Parse .env file (ignore comments, blank lines, and lines without '=')
