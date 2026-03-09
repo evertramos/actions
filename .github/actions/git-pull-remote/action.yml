@@ -1,0 +1,80 @@
+name: Update git code in remote server
+description: Deploys application via git pull and docker compose on remote server
+
+inputs:
+  ssh-user:
+    description: SSH username
+    required: true
+  ssh-host:
+    description: SSH hostname or IP
+    required: true
+  app-directory:
+    description: Application directory on remote server
+    required: true
+  git-branch:
+    description: Git branch to pull
+    required: true
+  environment:
+    description: Environment name (dev or production)
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Update git code on server
+      shell: bash
+      env:
+        SSH_USER: ${{ inputs.ssh-user }}
+        SSH_HOST: ${{ inputs.ssh-host }}
+        APP_DIR: ${{ inputs.app-directory }}
+        BRANCH: ${{ inputs.git-branch }}
+        ENV: ${{ inputs.environment }}
+      run: |
+        ssh -i ~/.ssh/id_rsa "${SSH_USER}@${SSH_HOST}" /bin/bash <<EOF
+          set -e
+
+          cd "${APP_DIR}"
+
+          echo "📥 Updating repository..."
+
+          # Try normal git pull first
+          if git pull origin ${BRANCH} 2>/dev/null; then
+            echo "✅ Git pull successful"
+          else
+            echo "⚠️ Git pull failed - local changes detected"
+
+            # Create backup branch with timestamp
+            TIMESTAMP=\$(date +%Y%m%d-%H%M%S)
+            BACKUP_BRANCH="${BRANCH}-bak-\${TIMESTAMP}"
+
+            echo "📦 Creating backup branch: \${BACKUP_BRANCH}"
+
+            # Stash any uncommitted changes, create backup branch, and commit
+            git stash --include-untracked 2>/dev/null || true
+            git checkout -b "\${BACKUP_BRANCH}"
+            git stash pop 2>/dev/null || true
+
+            # Commit local changes to backup branch
+            git add -A
+            git commit -m "Backup of local changes before deploy - \${TIMESTAMP}" 2>/dev/null || echo "No changes to commit"
+
+            echo "✅ Local changes saved to branch: \${BACKUP_BRANCH}"
+
+            # Return to original branch and force update
+            git checkout ${BRANCH}
+            git fetch origin ${BRANCH}
+            git reset --hard origin/${BRANCH}
+
+            echo "✅ Repository reset to origin/${BRANCH}"
+          fi
+
+          # Verify .env file
+          if [ -f .env ]; then
+            echo "✅ .env file found on server"
+            echo "📋 Variables configured: \$(grep -c "=" .env || echo "0")"
+          else
+            echo "⚠️ .env file not found!"
+          fi
+
+          echo "✅ Git code updated"
+        EOF

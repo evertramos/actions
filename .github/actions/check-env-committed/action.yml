@@ -1,0 +1,49 @@
+name: Check if .env is committed
+description: Checks if .env file is tracked in the git repository (which is a security risk)
+
+inputs:
+  ssh-user:
+    description: SSH username
+    required: true
+  ssh-host:
+    description: SSH hostname or IP
+    required: true
+  app-directory:
+    description: Application directory on remote server
+    required: true
+
+outputs:
+  env-committed:
+    description: 'true if .env is committed, false otherwise'
+    value: ${{ steps.check.outputs.env_committed }}
+
+runs:
+  using: composite
+  steps:
+    - name: Check if .env is tracked in git
+      id: check
+      shell: bash
+      env:
+        SSH_USER: ${{ inputs.ssh-user }}
+        SSH_HOST: ${{ inputs.ssh-host }}
+        APP_DIR: ${{ inputs.app-directory }}
+      run: |
+        RESULT=$(ssh -i ~/.ssh/id_rsa "${SSH_USER}@${SSH_HOST}" /bin/bash <<EOF
+          cd "${APP_DIR}"
+
+          # Check if .env is tracked by git
+          if git ls-files --error-unmatch .env >/dev/null 2>&1; then
+            echo "true"
+          else
+            echo "false"
+          fi
+        EOF
+        )
+
+        echo "env_committed=${RESULT}" >> $GITHUB_OUTPUT
+
+        if [ "${RESULT}" = "true" ]; then
+          echo "⚠️ WARNING: .env file is committed to the repository!"
+        else
+          echo "✅ .env file is not tracked by git"
+        fi

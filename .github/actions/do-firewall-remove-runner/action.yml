@@ -1,0 +1,51 @@
+name: 'DigitalOcean Firewall - Remove Runner IP'
+description: 'Removes the inbound TCP rule for the runner IP from a DigitalOcean firewall and cleans up SSH files'
+
+inputs:
+  do-token:
+    description: 'DigitalOcean API token (use secrets.DIGITALOCEAN_ACCESS_TOKEN)'
+    required: true
+  firewall-id:
+    description: 'ID of the DigitalOcean firewall to update (use output from do-firewall-add-runner)'
+    required: true
+  runner-ip:
+    description: 'Runner public IP to remove from the firewall (use output from do-firewall-add-runner)'
+    required: true
+  port:
+    description: 'TCP port that was opened for the runner IP'
+    required: false
+    default: '22'
+
+runs:
+  using: composite
+  steps:
+    - name: Install doctl
+      uses: digitalocean/action-doctl@v2
+      with:
+        token: ${{ inputs.do-token }}
+
+    - name: Remove runner IP from firewall
+      shell: bash
+      env:
+        FIREWALL_ID: ${{ inputs.firewall-id }}
+        RUNNER_IP: ${{ inputs.runner-ip }}
+        PORT: ${{ inputs.port }}
+      run: |
+        if [ -z "$RUNNER_IP" ] || [ -z "$FIREWALL_ID" ]; then
+          echo "::warning::Missing runner-ip or firewall-id — skipping firewall cleanup"
+          exit 0
+        fi
+
+        echo "Removing firewall rule: $RUNNER_IP/32 → tcp/$PORT (firewall: $FIREWALL_ID)"
+        if doctl compute firewall remove-rules "$FIREWALL_ID" \
+          --inbound-rules "protocol:tcp,ports:${PORT},address:${RUNNER_IP}/32"; then
+          echo "Firewall rule removed successfully"
+        else
+          echo "::warning::Failed to remove firewall rule (may have already been removed)"
+        fi
+
+    - name: Cleanup SSH files
+      shell: bash
+      run: |
+        rm -f ~/.ssh/id_rsa
+        rm -f ~/.ssh/known_hosts

@@ -1,0 +1,37 @@
+name: Registry Cleanup
+
+on:
+  schedule:
+    - cron: '0 0 * * *'
+  workflow_dispatch:
+
+jobs:
+  cleanup:
+    runs-on: self-hosted
+    name: Clean old registry images
+
+    steps:
+      - name: Checkout actions repo
+        uses: actions/checkout@v5
+        with:
+          repository: engagementlabs/actions
+          ref: main
+
+      - name: Install Digital Ocean CLI
+        uses: digitalocean/action-doctl@v2
+        with:
+          token: ${{ secrets.DO_ACCESS_TOKEN }}
+
+      - name: Run registry cleanup
+        run: |
+          chmod +x scripts/cleanup-all-registry-repos.sh
+          chmod +x scripts/delete-registry-container.sh
+          cd scripts
+          ./cleanup-all-registry-repos.sh true
+
+      - name: Cleanup summary
+        if: always()
+        run: |
+          echo "### Registry Cleanup Report" >> $GITHUB_STEP_SUMMARY
+          echo "- Execution time: $(date)" >> $GITHUB_STEP_SUMMARY
+          echo "- Status: ${{ job.status }}" >> $GITHUB_STEP_SUMMARY

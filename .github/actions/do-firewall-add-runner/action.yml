@@ -1,0 +1,73 @@
+name: 'DigitalOcean Firewall - Add Runner IP'
+description: 'Installs doctl, gets the runner public IP and adds an inbound TCP rule to a DigitalOcean firewall'
+
+inputs:
+  do-token:
+    description: 'DigitalOcean API token (use secrets.DIGITALOCEAN_ACCESS_TOKEN)'
+    required: true
+  firewall-name:
+    description: 'Name of the DigitalOcean firewall to update'
+    required: true
+  port:
+    description: 'TCP port to open for the runner IP'
+    required: false
+    default: '22'
+
+outputs:
+  runner-ip:
+    description: 'Public IP of the GitHub Actions runner'
+    value: ${{ steps.add-rule.outputs.runner-ip }}
+  firewall-id:
+    description: 'ID of the DigitalOcean firewall that was updated'
+    value: ${{ steps.add-rule.outputs.firewall-id }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install doctl
+      uses: digitalocean/action-doctl@v2
+      with:
+        token: ${{ inputs.do-token }}
+
+    - name: Add runner IP to firewall
+      id: add-rule
+      shell: bash
+      env:
+        FIREWALL_NAME: ${{ inputs.firewall-name }}
+        PORT: ${{ inputs.port }}
+      run: |
+        set -e
+
+        # Get runner public IP
+        RUNNER_IP=$(curl -sf https://api.ipify.org)
+        if [ -z "$RUNNER_IP" ]; then
+          echo "::error::Failed to retrieve runner public IP"
+          exit 1
+        fi
+        echo "Runner IP: $RUNNER_IP"
+
+        # Validate firewall name
+        if [ -z "$FIREWALL_NAME" ]; then
+          echo "::error::Input 'firewall-name' is empty — make sure REPO_NAME env var is set before calling this action"
+          exit 1
+        fi
+
+        # Find firewall ID by exact name match (field 2)
+        FIREWALL_ID=$(doctl compute firewall list --format ID,Name --no-header | awk -v name="$FIREWALL_NAME" '$2 == name {print $1}')
+        if [ -z "$FIREWALL_ID" ]; then
+          echo "::error::Firewall '$FIREWALL_NAME' not found"
+          exit 1
+        fi
+        echo "Firewall: $FIREWALL_NAME (ID: $FIREWALL_ID)"
+
+        # Add inbound rule for runner IP (may already exist for self-hosted runners)
+        if doctl compute firewall add-rules "$FIREWALL_ID" \
+          --inbound-rules "protocol:tcp,ports:${PORT},address:${RUNNER_IP}/32" 2>&1; then
+          echo "Firewall rule added: $RUNNER_IP/32 → tcp/$PORT"
+        else
+          echo "::warning::Could not add firewall rule for $RUNNER_IP — rule may already exist, continuing"
+        fi
+
+        # Outputs
+        echo "runner-ip=$RUNNER_IP" >> $GITHUB_OUTPUT
+        echo "firewall-id=$FIREWALL_ID" >> $GITHUB_OUTPUT
