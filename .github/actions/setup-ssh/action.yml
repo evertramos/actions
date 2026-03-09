@@ -22,7 +22,24 @@ runs:
         SSH_PRIVATE_KEY: ${{ inputs.ssh-private-key }}
         SSH_HOST: ${{ inputs.ssh-host }}
       run: |
-        mkdir -p ~/.ssh
+        # Debug info
+        echo "Current user: $(whoami)"
+        echo "Home directory: $HOME"
+        echo "Current permissions on home: $(ls -ld $HOME)"
+        
+        # Check if .ssh already exists
+        if [ -d ~/.ssh ]; then
+          echo ".ssh directory already exists"
+          ls -la ~/.ssh
+        fi
+        
+        # Create .ssh directory with error handling
+        mkdir -p ~/.ssh || {
+          echo "Failed to create .ssh directory, trying alternative approach"
+          sudo mkdir -p ~/.ssh
+          sudo chown $(whoami):$(whoami) ~/.ssh
+        }
+        
         echo "$SSH_PRIVATE_KEY" > ~/.ssh/id_rsa
         chmod 600 ~/.ssh/id_rsa
         ssh-keyscan -H "$SSH_HOST" >> ~/.ssh/known_hosts

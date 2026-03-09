@@ -29,41 +29,56 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Deploy application to server
+    - name: Check if .env is committed
+      id: env-check
+      uses: engagementlabs/actions/.github/actions/check-env-committed@main
+      with:
+        ssh-user: ${{ inputs.ssh-user }}
+        ssh-host: ${{ inputs.ssh-host }}
+        app-directory: ${{ inputs.app-directory }}
+
+    - name: Fail if .env is committed
+      if: steps.env-check.outputs.env-committed == 'true'
+      shell: bash
+      run: |
+        echo "❌ ERROR: .env file is committed to the repository!"
+        echo "Please remove it from git tracking: git rm --cached .env"
+        exit 1
+
+    - name: Update git code on server
+      uses: engagementlabs/actions/.github/actions/git-pull-remote@main
+      with:
+        ssh-user: ${{ inputs.ssh-user }}
+        ssh-host: ${{ inputs.ssh-host }}
+        app-directory: ${{ inputs.app-directory }}
+        git-branch: ${{ inputs.git-branch }}
+        environment: ${{ inputs.environment }}
+
+    - name: Deploy with Docker Compose
       shell: bash
       env:
         SSH_USER: ${{ inputs.ssh-user }}
         SSH_HOST: ${{ inputs.ssh-host }}
         APP_DIR: ${{ inputs.app-directory }}
-        BRANCH: ${{ inputs.git-branch }}
         ENV: ${{ inputs.environment }}
         COMPOSE_DEV: ${{ inputs.compose-file-dev }}
         COMPOSE_PROD: ${{ inputs.compose-file-prod }}
       run: |
         ssh -i ~/.ssh/id_rsa "${SSH_USER}@${SSH_HOST}" /bin/bash <<EOF
           set -e
-
           cd "${APP_DIR}"
-          git pull origin ${BRANCH}
-
-          # Verify .env file
-          if [ -f .env ]; then
-            echo "✅ .env file found on server"
-            echo "📋 Variables configured: \$(grep -c "=" .env || echo "0")"
-          else
-            echo "⚠️ .env file not found!"
-          fi
 
           # Deploy based on environment
           if [ "${ENV}" = "dev" ]; then
             echo "🚀 Deploying dev environment..."
-            docker compose -f ${COMPOSE_DEV} build --no-cache
-            docker compose -f ${COMPOSE_DEV} up -d
+            LOCAL_COMPOSE_FILE="${COMPOSE_DEV}"
           else
             echo "🚀 Deploying production environment..."
-            docker compose -f ${COMPOSE_PROD} build --no-cache
-            docker compose -f ${COMPOSE_PROD} up -d
+            LOCAL_COMPOSE_FILE="${COMPOSE_PROD}"
           fi
+
+          docker compose -f \${LOCAL_COMPOSE_FILE} build --no-cache
+          docker compose -f \${LOCAL_COMPOSE_FILE} up -d
 
           echo "✅ Application deployed successfully"
         EOF
